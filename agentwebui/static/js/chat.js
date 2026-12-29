@@ -54,7 +54,9 @@ export function ChatScreen() {
         <div class="composer-wrap">
           <div class="column">
             <${Composer} key=${chat.id} chat=${chat} target=${chatTarget(chat)} live=${live}
-              onTarget=${(t) => switchModel(chat.id, t)} temporary=${chat.temporary} />
+              onTarget=${(t) => switchModel(chat.id, t)} temporary=${chat.temporary}
+              effort=${chat.config?.reasoning_effort || ''}
+              onEffort=${(v) => { const config = { ...(chat.config || {}) }; if (v) config.reasoning_effort = v; else delete config.reasoning_effort; updateChat(chat.id, { config }); }} />
             <p class="disclaimer">回复可能有误，重要内容请自行核实。</p>
           </div>
         </div>
@@ -209,6 +211,7 @@ function ModelContext({ chat }) {
     <div class="hr"></div>
     <div class="kv-list">
       <div><span>模型</span><span>${info?.name || chat.target}</span></div>
+      ${chat.config?.reasoning_effort && html`<div><span>思考强度</span><span>${{ low: '低', medium: '中', high: '高' }[chat.config.reasoning_effort]}</span></div>`}
       ${chat.config?.temperature != null && html`<div><span>温度</span><span>${chat.config.temperature}</span></div>`}
       ${chat.config?.max_tokens && html`<div><span>回复上限</span><span>${chat.config.max_tokens} tokens</span></div>`}
       ${last && html`<div><span>上一条回复</span><span>${[last.meta.usage.completion_tokens != null && `${last.meta.usage.completion_tokens} tokens`, last.meta.seconds != null && secs(last.meta.seconds)].filter(Boolean).join(' · ')}</span></div>`}
@@ -221,15 +224,16 @@ function Controls({ chat }) {
   const [instructions, setInstructions] = useState(saved.instructions || '');
   const [temperature, setTemperature] = useState(saved.temperature ?? null);
   const [maxTokens, setMaxTokens] = useState(saved.max_tokens ?? null);
+  const [effort, setEffort] = useState(saved.reasoning_effort || '');
   const [state, setState] = useState('');
   const timer = useRef(null);
   const save = (patch) => {
     clearTimeout(timer.current);
     setState('保存中…');
     timer.current = setTimeout(async () => {
-      const next = { instructions, temperature, max_tokens: maxTokens, ...patch };
+      const next = { instructions, temperature, max_tokens: maxTokens, reasoning_effort: effort, ...patch };
       const body = { ...(next.instructions ? { instructions: next.instructions } : {}), ...(next.temperature != null ? { temperature: next.temperature } : {}),
-        ...(next.max_tokens ? { max_tokens: next.max_tokens } : {}) };
+        ...(next.max_tokens ? { max_tokens: next.max_tokens } : {}), ...(next.reasoning_effort ? { reasoning_effort: next.reasoning_effort } : {}) };
       const done = await updateChat(chat.id, { config: body });
       setState(done ? '已保存' : '');
     }, 400);
@@ -246,7 +250,11 @@ function Controls({ chat }) {
     <div class="hr"></div>
     <div style="display: flex; flex-direction: column; gap: 14px">
       <div style="display: flex; align-items: center"><span style="font-size: 13px; font-weight: 500; flex: 1">参数</span>
-        <button class="btn btn-g btn-sm" onClick=${() => { setTemperature(null); setMaxTokens(null); save({ temperature: null, max_tokens: null }); }}>全部重置</button></div>
+        <button class="btn btn-g btn-sm" onClick=${() => { setTemperature(null); setMaxTokens(null); setEffort(''); save({ temperature: null, max_tokens: null, reasoning_effort: '' }); }}>全部重置</button></div>
+      <div style="display: flex; align-items: center; gap: 10px"><span style="font-size: 13px; flex: 1">思考强度</span>
+        <div class="seg" role="group" aria-label="思考强度">${[['', '自动'], ['low', '低'], ['medium', '中'], ['high', '高']].map(([id, label]) =>
+          html`<button key=${id || 'auto'} aria-pressed=${effort === id} class=${effort === id ? 'on' : ''}
+            onClick=${() => { setEffort(id); save({ reasoning_effort: id }); }}>${label}</button>`)}</div></div>
       <label class="range"><span>温度<span class="mono">${temperature == null ? '模型默认' : temperature.toFixed(1)}</span></span>
         <input type="range" min="0" max="2" step="0.1" value=${temperature ?? 0.7} onInput=${(e) => { const v = +e.target.value; setTemperature(v); save({ temperature: v }); }} /></label>
       <label class="range"><span>回复长度上限<span class="mono">${maxTokens ? `${maxTokens.toLocaleString('zh-CN')} tokens` : '自动'}</span></span>

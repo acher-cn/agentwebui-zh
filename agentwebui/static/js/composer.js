@@ -18,7 +18,10 @@ export function TargetButton({ value, onClick, big }) {
   </button>`;
 }
 
-export function Composer({ chat, target, onTarget, project, onProject, temporary, big = false, live }) {
+export const EFFORTS = [['', '自动', '由模型决定'], ['low', '低', '回答更快'], ['medium', '中', '均衡'], ['high', '高', '想得更久']];
+export const effortLabel = (v) => (EFFORTS.find(([id]) => id === (v || '')) || EFFORTS[0])[1];
+
+export function Composer({ chat, target, onTarget, project, onProject, temporary, big = false, live, effort, onEffort }) {
   const { config, prefs, projects } = useStore((s) => ({ config: s.config, prefs: s.chatPrefs, projects: s.projects }));
   const [text, setText] = useState(() => (chat ? drafts.get(chat.id).text : store.get().draftText || ''));
   const [files, setFiles] = useState(() => (chat ? drafts.get(chat.id).files : []));
@@ -29,6 +32,7 @@ export function Composer({ chat, target, onTarget, project, onProject, temporary
   const photos = useRef(null);
   const plus = useToggle();
   const projectMenu = useToggle();
+  const effortMenu = useToggle();
   const running = !!live?.running;
   const info = describeTarget(target);
   const dictation = useDictation((words) => setText((t) => `${t}${t && !/\s$/.test(t) ? ' ' : ''}${words}`));
@@ -78,7 +82,7 @@ export function Composer({ chat, target, onTarget, project, onProject, temporary
     setText('');
     setFiles([]);
     if (!chat) store.set({ draftText: '' });
-    const ok = await send(message, { target, files: sent, project, temporary });
+    const ok = await send(message, { target, files: sent, project, temporary, effort });
     if (!ok) {
       // You may be in another chat by now, where this composer can't show the message again.
       if (chat && !chat.temporary && !area.current) drafts.set(chat.id, message, sent);
@@ -107,7 +111,7 @@ export function Composer({ chat, target, onTarget, project, onProject, temporary
   const pickTarget = () => openPicker({ value: target, onPick: onTarget });
   const roots = config?.roots || [];
   const currentProject = projects.find((p) => p.id === (chat ? chat.project_id : project));
-  const startVoice = () => store.set({ voice: { active: true, target: info?.name, send: (words) => send(words, { target, project, temporary }) } });
+  const startVoice = () => store.set({ voice: { active: true, target: info?.name, send: (words) => send(words, { target, project, temporary, effort }) } });
 
   return html`<div class=${cx('composer', big && 'big', dragging && 'dragging')}
     onDragOver=${(e) => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { e.preventDefault(); setDragging(true); } }}
@@ -127,6 +131,10 @@ export function Composer({ chat, target, onTarget, project, onProject, temporary
       ${temporary && html`<span class="chip on" title="不会保存，离开后消失"><${Icon} name="temporary" size=${14} />临时</span>`}
       <span style="flex: 1"></span>
       <${TargetButton} value=${target} big=${big} onClick=${pickTarget} />
+      <button class=${cx('target-btn effort-btn', effort && 'on')} ref=${effortMenu.ref} aria-haspopup="menu" aria-expanded=${effortMenu.open}
+        title="思考强度" aria-label=${`思考强度：${effortLabel(effort)}`} onClick=${effortMenu.toggle}>
+        <${Icon} name="gauge" size=${15} /><span class="tname">${effortLabel(effort)}</span>
+        <${Icon} name="chevron-down" size=${14} style="color: var(--tx-3)" /></button>
       ${canDictate && html`<button class=${cx('ib', dictation.listening && 'rec')} aria-label=${dictation.listening ? '停止语音输入' : '语音输入'} aria-pressed=${dictation.listening}
         title=${dictation.listening ? '停止语音输入' : '语音输入'} style="width: 30px; height: 30px" onClick=${dictation.toggle}><${Icon} name="mic" /></button>`}
       ${canDictate && !text.trim() && !files.length && !running && target && html`<button class="round-send voice-btn" aria-label="语音模式" title="语音模式" onClick=${startVoice}
@@ -141,6 +149,11 @@ export function Composer({ chat, target, onTarget, project, onProject, temporary
       <${MenuItem} icon="camera" onClick=${() => photos.current?.click()}>添加照片<//>
       ${roots.length > 0 && html`<${MenuItem} icon="folder-open" onClick=${() => store.set({ overlay: { type: 'files', mode: 'files', start: '', onPick: attachPaths } })}>从文件中选择<//>`}
       ${canDictate && html`<${MenuSep} /><${MenuItem} icon="waveform" onClick=${startVoice}>语音模式<//>`}
+    <//>`}
+    ${effortMenu.open && html`<${Menu} anchor=${effortMenu.ref} onClose=${effortMenu.close} label="思考强度" width=${220} align="end">
+      <${MenuHead}>思考强度<//>
+      ${EFFORTS.map(([id, label, desc]) => html`<${MenuItem} key=${id || 'auto'} radio checked=${(effort || '') === id} desc=${desc}
+        onClick=${() => onEffort?.(id)}>${label}<//>`)}
     <//>`}
     ${projectMenu.open && html`<${Menu} anchor=${projectMenu.ref} onClose=${projectMenu.close} label="项目" width=${260}>
       <${MenuHead}>项目<//>

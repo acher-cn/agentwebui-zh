@@ -320,10 +320,20 @@ async def test_chats_can_be_pinned_archived_cloned_and_tuned(settings_for, clien
     listed = await (await client.get("/api/chats")).json()
     assert listed[0]["id"] == one["id"] and listed[0]["pinned"] and listed[1]["archived"]
     tuned = await client.patch(f"/api/chats/{one['id']}", json={"config": {"temperature": 0.3, "max_tokens": 50,
-                                                                          "bogus": 1}})
-    assert (await tuned.json())["config"] == {"temperature": 0.3, "max_tokens": 50}
+                                                                          "reasoning_effort": "high", "bogus": 1}})
+    assert (await tuned.json())["config"] == {"temperature": 0.3, "max_tokens": 50, "reasoning_effort": "high"}
     await events(await client.post(f"/api/chats/{one['id']}/messages", json={"text": "Hi"}))
     assert fake_openai.seen[-1]["temperature"] == 0.3 and fake_openai.seen[-1]["max_tokens"] == 50
+    assert fake_openai.seen[-1]["reasoning_effort"] == "high"
+    # An upstream that rejects reasoning_effort gets one retry without it, not a failed reply.
+    strict = await (await client.post("/api/chats", json={"target": "model:local/noeffort",
+                                                           "config": {"reasoning_effort": "low"}})).json()
+    reply = await events(await client.post(f"/api/chats/{strict['id']}/messages", json={"text": "Hi"}))
+    assert not any(e["type"] == "error" for e in reply)
+    assert fake_openai.seen[-2]["reasoning_effort"] == "low" and "reasoning_effort" not in fake_openai.seen[-1]
+    # Invalid effort values are dropped, not stored.
+    bad = await client.patch(f"/api/chats/{strict['id']}", json={"config": {"reasoning_effort": "max"}})
+    assert (await bad.json())["config"] == {}
     copy = await (await client.post(f"/api/chats/{one['id']}/clone")).json()
     copied = await (await client.get(f"/api/chats/{copy['id']}")).json()
     assert copy["title"] == "Hi（副本）" and [m["content"] for m in copied["messages"]] == ["Hi", "Hello there"]

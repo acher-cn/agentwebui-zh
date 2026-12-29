@@ -22,6 +22,8 @@ async def fake_openai(aiohttp_server):
     async def completions(request):
         body = await request.json()
         seen.append(body)
+        if body["model"] == "noeffort" and "reasoning_effort" in body:
+            return web.json_response({"error": {"message": "unknown parameter reasoning_effort"}}, status=400)
         if body["model"] == "broken":
             return web.json_response({"error": {"message": "no such model"}}, status=404)
         if body["model"] == "slow":  # one chunk, then it hangs until cancelled

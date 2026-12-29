@@ -196,7 +196,7 @@ async function follow(id, response) {
 
 // Send a message. A new chat is created first from the home screen's choices (model, project, temporary).
 // `edit` sends a new version of an earlier message.
-export async function send(text, { target, files = [], project, temporary, edit } = {}) {
+export async function send(text, { target, files = [], project, temporary, edit, effort } = {}) {
   const state = store.get();
   let chat = state.chat;
   try {
@@ -206,6 +206,7 @@ export async function send(text, { target, files = [], project, temporary, edit 
         ...(prefs.instructions ? { instructions: prefs.instructions } : {}),
         ...(prefs.temperature != null ? { temperature: prefs.temperature } : {}),
         ...(prefs.maxTokens ? { max_tokens: prefs.maxTokens } : {}),
+        ...(effort ? { reasoning_effort: effort } : {}),
       };
       chat = await api('/api/chats', { method: 'POST', body: { target, config: modelConfig, project_id: project || undefined, temporary: !!temporary } });
       const title = (text || files[0]?.name || '').split('\n')[0].slice(0, 60);

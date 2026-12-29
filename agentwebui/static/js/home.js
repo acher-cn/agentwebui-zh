@@ -1,5 +1,5 @@
 // New chat home (Home board): greeting, the big composer, starters and recent chats. A temporary chat starts here too.
-import { html, useState, useEffect, store, useStore, greeting, ago, cx, navigate } from './lib.js';
+import { html, useState, useEffect, store, useStore, greeting, ago, cx, navigate, local } from './lib.js';
 import { Icon } from './icons.js';
 import { Logo, targetLogo } from './logos.js';
 import { BrandLogo } from './brand.js';
@@ -19,6 +19,7 @@ export function Home() {
     draftTarget: s.draftTarget, draftTemporary: s.draftTemporary, draftProject: s.draftProject, projects: s.projects }));
   const [target, setTarget] = useState(() => draftTarget || defaultTarget());
   const [project, setProject] = useState(draftProject || null);
+  const [effort, setEffort] = useState(() => local.get('effort', ''));
   const temporary = !!draftTemporary;
   useEffect(() => { if (draftTarget) setTarget(draftTarget); }, [draftTarget]);
   useEffect(() => { if (draftProject !== undefined) setProject(draftProject); }, [draftProject]);
@@ -57,7 +58,8 @@ export function Home() {
         </div>
         ${nothing ? html`<${NoModels} error=${config.models_error} />` : html`
           <${Composer} big target=${target} onTarget=${(t) => { setTarget(t); store.set({ draftTarget: t }); }}
-            project=${project} onProject=${pickProject} temporary=${temporary} />
+            project=${project} onProject=${pickProject} temporary=${temporary}
+            effort=${effort} onEffort=${(v) => { setEffort(v); local.set('effort', v); }} />
           <div class="starters">${STARTERS.map((s) => html`<button class="chip big" key=${s[1]} onClick=${starter(s)}><${Icon} name=${s[0]} size=${15} />${s[1]}</button>`)}</div>`}
         ${recent.length > 0 && !temporary && html`<div class="recent">
           <div class="recent-head"><span>继续上次的对话</span><a href="#" onClick=${(e) => { e.preventDefault(); openPalette(); }}>全部对话</a></div>

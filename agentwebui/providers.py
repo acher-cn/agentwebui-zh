@@ -100,40 +100,49 @@ class Providers:
         body = {"model": model, "messages": history, "stream": True, "stream_options": {"include_usage": True},
                 **(params or {})}
         timeout = aiohttp.ClientTimeout(total=None, sock_connect=15, sock_read=300)
-        try:
-            async with self.http.post(f"{provider.url}/chat/completions", json=body,
-                                      headers=self._headers(provider), timeout=timeout) as response:
-                if response.status != 200:
-                    log.warning("provider %s: %s %s", provider.id, response.status,
-                                _error_text(await response.text()))
-                    raise ProviderError("这个模型暂时用不了，请换一个模型或稍后再试")
-                async for line in response.content:
-                    line = line.strip()
-                    if not line.startswith(b"data:"):
-                        continue
-                    data = line[5:].strip()
-                    if data == b"[DONE]":
-                        break
-                    try:
-                        chunk = json.loads(data)
-                    except ValueError:
-                        continue
-                    if chunk.get("error"):
-                        log.warning("provider %s: %s", provider.id, _error_text(json.dumps(chunk)))
+        # Some upstreams reject reasoning_effort outright; drop it and retry once rather than fail the reply.
+        attempts = [body, {k: v for k, v in body.items() if k != "reasoning_effort"}] \
+            if "reasoning_effort" in body else [body]
+        for attempt, attempt_body in enumerate(attempts):
+            try:
+                async with self.http.post(f"{provider.url}/chat/completions", json=attempt_body,
+                                          headers=self._headers(provider), timeout=timeout) as response:
+                    if response.status != 200:
+                        text = await response.text()
+                        if attempt + 1 < len(attempts) and response.status in (400, 422):
+                            log.warning("provider %s: %s %s (retrying without reasoning_effort)",
+                                        provider.id, response.status, _error_text(text))
+                            continue
+                        log.warning("provider %s: %s %s", provider.id, response.status, _error_text(text))
                         raise ProviderError("这个模型暂时用不了，请换一个模型或稍后再试")
-                    for choice in chunk.get("choices") or []:
-                        delta = choice.get("delta") or {}
-                        thought = delta.get("reasoning_content") or delta.get("reasoning")
-                        if isinstance(thought, str) and thought:
-                            yield "thought", thought
-                        if isinstance(delta.get("content"), str) and delta["content"]:
-                            yield "delta", delta["content"]
-                        if choice.get("finish_reason"):
-                            yield "finish", str(choice["finish_reason"])
-                    if isinstance(chunk.get("usage"), dict):
-                        yield "usage", chunk["usage"]
-        except (aiohttp.ClientError, TimeoutError) as exc:
-            raise ProviderError("连不上模型服务，请稍后再试") from None
+                    async for line in response.content:
+                        line = line.strip()
+                        if not line.startswith(b"data:"):
+                            continue
+                        data = line[5:].strip()
+                        if data == b"[DONE]":
+                            break
+                        try:
+                            chunk = json.loads(data)
+                        except ValueError:
+                            continue
+                        if chunk.get("error"):
+                            log.warning("provider %s: %s", provider.id, _error_text(json.dumps(chunk)))
+                            raise ProviderError("这个模型暂时用不了，请换一个模型或稍后再试")
+                        for choice in chunk.get("choices") or []:
+                            delta = choice.get("delta") or {}
+                            thought = delta.get("reasoning_content") or delta.get("reasoning")
+                            if isinstance(thought, str) and thought:
+                                yield "thought", thought
+                            if isinstance(delta.get("content"), str) and delta["content"]:
+                                yield "delta", delta["content"]
+                            if choice.get("finish_reason"):
+                                yield "finish", str(choice["finish_reason"])
+                        if isinstance(chunk.get("usage"), dict):
+                            yield "usage", chunk["usage"]
+            except (aiohttp.ClientError, TimeoutError) as exc:
+                raise ProviderError("连不上模型服务，请稍后再试") from None
+            return
 
 
 def _error_text(text: str) -> str:

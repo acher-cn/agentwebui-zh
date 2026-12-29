@@ -516,10 +516,12 @@ async def search(request: web.Request) -> web.Response:
 
 
 def _model_params(raw: Any) -> dict[str, Any]:
-    """The per-chat settings of a model chat: temperature, maximum reply length and instructions."""
+    """The per-chat settings of a model chat: thinking effort, temperature, reply length and instructions."""
     out: dict[str, Any] = {}
     if not isinstance(raw, dict):
         return out
+    if raw.get("reasoning_effort") in ("low", "medium", "high"):
+        out["reasoning_effort"] = raw["reasoning_effort"]
     if isinstance(raw.get("temperature"), (int, float)) and 0 <= raw["temperature"] <= 2:
         out["temperature"] = round(float(raw["temperature"]), 2)
     if isinstance(raw.get("max_tokens"), int) and 1 <= raw["max_tokens"] <= 1_000_000:
@@ -965,7 +967,7 @@ async def _run(app: web.Application, chat: dict[str, Any], message: dict[str, An
                    for m in store.messages(chat["id"]) if m["content"] or (m.get("meta") or {}).get("files")]
         if note := _instructions(app, chat):
             history.insert(0, {"role": "system", "content": note})
-        params = {k: chat["config"][k] for k in ("temperature", "max_tokens") if k in chat["config"]}
+        params = {k: chat["config"][k] for k in ("reasoning_effort", "temperature", "max_tokens") if k in chat["config"]}
         async for kind, value in app[PROVIDERS].stream(chat["target"], history, params):
             if kind == "usage":
                 meta["usage"] = value

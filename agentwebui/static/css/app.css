@@ -529,3 +529,6 @@ a.crumb-root:hover { background: var(--bg-hover); color: var(--tx); }
   .prose.streaming .md::after, .prose.streaming li::after, .prose.streaming p::after { animation: none !important; }
   .skeleton span { animation: none; }
 }
+.effort-btn { flex: none; padding: 0 6px 0 8px; }
+.effort-btn.on { color: var(--ac-tx); background: var(--ac-soft); }
+@media (max-width: 480px) { .composer.big .proj-name { display: none; } .composer.big .chip { padding: 0 9px; } .effort-btn svg:first-child { display: none; } .composer-bar { gap: 4px; } }

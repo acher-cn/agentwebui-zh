@@ -26,7 +26,7 @@ def main(argv: list[str] | None = None) -> int:
     if args[:1] == ["backup"]:
         return backup(settings, args[1] if len(args) > 1 else "")
     if args:
-        print("usage: agentwebui [backup [FILE]]", file=sys.stderr)
+        print("用法：agentwebui [backup [文件]]", file=sys.stderr)
         return 2
     log = logging.getLogger("agentwebui")
     log.info("%d model provider(s), %d agent(s); data in %s", len(settings.providers), len(settings.agents),
@@ -42,7 +42,7 @@ def main(argv: list[str] | None = None) -> int:
 def backup(settings: config.Settings, target: str) -> int:
     source = settings.data_dir / "chats.db"
     if not source.is_file():
-        print(f"agentwebui: no database at {source}", file=sys.stderr)
+        print(f"agentwebui：{source} 处没有数据库", file=sys.stderr)
         return 1
     path = Path(target or settings.data_dir / "backups" / f"chats-{time.strftime('%Y%m%d-%H%M%S')}.db")
     path.parent.mkdir(parents=True, exist_ok=True)

@@ -57,6 +57,49 @@ unless you pick a font other than Geist.
 [What it does not do](#what-it-does-not-do) · [Keyboard shortcuts](#keyboard-shortcuts) ·
 [Help and contributing](#help-and-contributing) · [License](#license)
 
+## 中文部署说明（汉化版）
+
+这是 AgentWebUI 的简体中文汉化版：界面文案已翻译，功能与上游一致，保留原 MIT 许可证与版权声明。
+
+单用户、只聊天、带密码的典型部署（国内服务器，本地构建，不依赖 ghcr 镜像）：
+
+```bash
+mkdir -p /www/wwwroot/agentwebui-kan/data /www/wwwroot/agentwebui-kan/work
+cd /www/wwwroot/agentwebui-kan
+git clone https://github.com/acher-cn/agentwebui-zh.git src
+cd src && docker build --build-arg AGENTS= -t agentwebui:local . && cd ..
+
+cat > /www/wwwroot/agentwebui-kan/.env <<'EOF'
+HOST=0.0.0.0
+PORT=3000
+PASSWORD=换成你的长密码
+TRUST_PROXY=true
+BRAND_NAME=AI 对话
+
+PROVIDER_ASTRA_URL=https://api.wmhwiki.cn/v1
+PROVIDER_ASTRA_KEY=你的apikey
+PROVIDER_ASTRA_MODELS=gpt-6.3-astra
+PROVIDER_ASTRA_NAME=小芒 AI
+EOF
+chmod 600 /www/wwwroot/agentwebui-kan/.env
+
+docker run -d \
+  --name agentwebui \
+  --restart unless-stopped \
+  -p 127.0.0.1:8005:3000 \
+  -v /www/wwwroot/agentwebui-kan/.env:/app/.env:ro \
+  -v /www/wwwroot/agentwebui-kan/data:/data \
+  -v /www/wwwroot/agentwebui-kan/work:/work \
+  agentwebui:local
+```
+
+说明：
+
+- 多个模型：同一接口在 `PROVIDER_<名字>_MODELS` 里逗号分隔；不同接口复制一整组 `PROVIDER_<名字>_URL/KEY/MODELS/NAME`，后缀名自定。改完 `.env` 要删容器用原命令重跑才生效，数据在 `data/` 里不丢。
+- 端口只绑本机 8005，前面用宝塔或 Caddy/nginx 反代并配 HTTPS 域名（比如 chat 子域名），反代关缓存、开 WebSocket，流式输出才顺畅。不要公网裸 HTTP 登录，密码会明文传输。
+- 没配 Agent 时只能聊天和传图，看不到文件系统与终端；图片能不能看取决于模型本身是否支持多模态。
+- 更新：`cd src && git pull && docker build --build-arg AGENTS= -t agentwebui:local .`，再删容器重跑启动命令。
+
 ## What you can do
 
 | Feature | What it does |

@@ -3,8 +3,8 @@
 import { html, useState, useEffect, useRef, useMemo, cx } from './lib.js';
 import { Icon } from './icons.js';
 
-const LABEL = { single: 'Pick one', multi: 'Pick any', text: 'Your words', confirm: 'Confirm', scale: 'Scale', number: 'Number',
-  date: 'Date', select: 'Search', rank: 'Order' };
+const LABEL = { single: '单选', multi: '多选', text: '自由填写', confirm: '确认', scale: '评分', number: '数字',
+  date: '日期', select: '搜索选择', rank: '排序' };
 
 // -> { questions: [...] } or null when the block isn't a usable question.
 export function parseChoices(source) {
@@ -18,7 +18,7 @@ export function parseChoices(source) {
     let type = String(q.type || '').toLowerCase();
     if (!LABEL[type]) type = options.length ? (q.multiple ? 'multi' : 'single') : 'text';
     if (type === 'single' && options.length > 8) type = 'select';
-    if (type === 'confirm' && !options.length) options.push({ label: 'Yes', value: 'Yes' }, { label: 'No', value: 'No' });
+    if (type === 'confirm' && !options.length) options.push({ label: '是', value: '是' }, { label: '否', value: '否' });
     return { id: q.id || `q${i + 1}`, key: String(q.header || q.key || q.id || ''), question: String(q.question || q.title), type, options,
       min: q.min, max: q.max, step: q.step, unit: q.unit || '', labels: Array.isArray(q.labels) ? q.labels : [], placeholder: q.placeholder || '',
       optional: q.optional !== false && q.required !== true, default: q.default };
@@ -27,8 +27,8 @@ export function parseChoices(source) {
 }
 
 function show(value) {
-  if (value == null || value === '') return 'Skipped';
-  return Array.isArray(value) ? value.join(', ') : String(value);
+  if (value == null || value === '') return '已跳过';
+  return Array.isArray(value) ? value.join('、') : String(value);
 }
 
 export function answerText(questions, answers) {
@@ -47,7 +47,7 @@ export function Choices({ source, onAnswer, answered, disabled }) {
     const count = answers.filter((a) => a != null && a !== '' && !(Array.isArray(a) && !a.length)).length;
     return html`<div class="blk"><div class="bh">
       <span class="st ok"><${Icon} name="check" /></span>
-      <span class="g" style="color: var(--tx-2)">${questions.length > 1 ? `Answered ${done ? count : questions.length} of ${questions.length}` : questions[0].question}
+      <span class="g" style="color: var(--tx-2)">${questions.length > 1 ? `已回答 ${done ? count : questions.length} / ${questions.length}` : questions[0].question}
         ${done && questions.length === 1 ? html`<span class="mono" style="font-size: 12px; color: var(--tx-3)"> → “${show(answers[0])}”</span>` : ''}</span>
     </div></div>`;
   }
@@ -59,14 +59,14 @@ export function Choices({ source, onAnswer, answered, disabled }) {
     else setStep(step + 1);
   };
   if (review) {
-    return html`<div class="ask" role="group" aria-label="Review your answers">
-      <div class="ask-top"><span class="ask-tag">Review</span><span class="ask-count">${questions.length} of ${questions.length}</span></div>
-      <div class="ask-q">Check your answers before they go back.</div>
+    return html`<div class="ask" role="group" aria-label="检查你的回答">
+      <div class="ask-top"><span class="ask-tag">检查</span><span class="ask-count">${questions.length} / ${questions.length}</span></div>
+      <div class="ask-q">发送前检查一下你的回答。</div>
       <div class="ask-review">${questions.map((q, i) => html`<div key=${q.id}>
         <span class="k">${q.key || q.question}</span><span class="v">${show(answers[i])}</span>
-        <button class="btn btn-g btn-sm" onClick=${() => setStep(i)}>Edit</button></div>`)}</div>
-      <div class="ask-foot"><button class="btn btn-g" onClick=${() => setStep(questions.length - 1)}>Back</button><span style="flex: 1"></span>
-        <button class="btn btn-p" disabled=${disabled} onClick=${() => finish()}>Send answers<span class="kbd" style="border-color: rgba(255,255,255,.35); color: #fff">↵</span></button></div>
+        <button class="btn btn-g btn-sm" onClick=${() => setStep(i)}>修改</button></div>`)}</div>
+      <div class="ask-foot"><button class="btn btn-g" onClick=${() => setStep(questions.length - 1)}>返回</button><span style="flex: 1"></span>
+        <button class="btn btn-p" disabled=${disabled} onClick=${() => finish()}>发送回答<span class="kbd" style="border-color: rgba(255,255,255,.35); color: #fff">↵</span></button></div>
     </div>`;
   }
   const q = questions[step];
@@ -115,8 +115,8 @@ function Question({ q, index, total, value, onChange, onNext, onBack, onSkip, di
   };
   const visible = q.type === 'select' ? q.options.filter((o) => o.label.toLowerCase().includes(find.toLowerCase())) : q.options;
   return html`<div class="ask" role="group" aria-labelledby=${`ask-${q.id}`} ref=${ref} onKeyDown=${onKey}>
-    <div class="ask-top"><span class="ask-tag">Question</span><span class="ask-type">${LABEL[q.type]}</span>
-      ${total > 1 && html`<span class="ask-count">${index + 1} of ${total}</span>`}</div>
+    <div class="ask-top"><span class="ask-tag">问题</span><span class="ask-type">${LABEL[q.type]}</span>
+      ${total > 1 && html`<span class="ask-count">${index + 1} / ${total}</span>`}</div>
     ${total > 1 && html`<div class="ask-progress"><span style=${`width: ${(index / total) * 100}%`}></span></div>`}
     <div class="ask-q" id=${`ask-${q.id}`}>${q.question}</div>
     ${(q.type === 'single' || q.type === 'multi') && html`<div class="ask-opts">
@@ -125,7 +125,7 @@ function Question({ q, index, total, value, onChange, onNext, onBack, onSkip, di
         return html`<button key=${o.value} class=${cx('ask-opt', on && 'on')} role=${multi ? 'checkbox' : 'radio'} aria-checked=${on} disabled=${disabled} onClick=${() => choose(o)}>
           ${multi ? html`<span class=${cx('cb', on && 'on')}>${on && html`<${Icon} name="check" />`}</span>` : html`<span class="ask-n">${i + 1}</span>`}
           <span class="ask-l"><span>${o.label}</span>${o.description && html`<span class="ask-d">${o.description}</span>`}</span>
-          ${o.recommended && html`<span class="pill ac">Recommended</span>`}
+          ${o.recommended && html`<span class="pill ac">推荐</span>`}
         </button>`;
       })}
     </div>`}
@@ -133,12 +133,12 @@ function Question({ q, index, total, value, onChange, onNext, onBack, onSkip, di
       class=${cx('ask-opt', i === 0 && (o.danger ? 'danger' : 'primary'))} onClick=${() => choose(o)}>
       <span class="ask-l"><span>${o.label}</span>${o.description && html`<span class="ask-d">${o.description}</span>`}</span></button>`)}</div>`}
     ${q.type === 'select' && html`<div class="ask-select">
-      <div class="ask-find"><${Icon} name="search" size=${14} /><label class="sr" for=${`f-${q.id}`}>Search the choices</label>
-        <input id=${`f-${q.id}`} class="bare" value=${find} placeholder="Search" onInput=${(e) => setFind(e.target.value)} /><span class="meta">${visible.length} of ${q.options.length}</span></div>
+      <div class="ask-find"><${Icon} name="search" size=${14} /><label class="sr" for=${`f-${q.id}`}>搜索选项</label>
+        <input id=${`f-${q.id}`} class="bare" value=${find} placeholder="搜索" onInput=${(e) => setFind(e.target.value)} /><span class="meta">${visible.length} / ${q.options.length}</span></div>
       <div class="ask-list">${visible.slice(0, 200).map((o) => html`<button key=${o.value} class=${cx('mi', value === o.label && 'hot')} disabled=${disabled} onClick=${() => choose(o)}>
         <span style="flex: 1">${o.label}</span>${value === o.label && html`<${Icon} name="check" style="color: var(--ac-tx)" />`}</button>`)}</div>
     </div>`}
-    ${q.type === 'text' && html`<textarea class="inp ask-text" rows="3" placeholder=${q.placeholder || 'Type your answer'} value=${value || ''} disabled=${disabled}
+    ${q.type === 'text' && html`<textarea class="inp ask-text" rows="3" placeholder=${q.placeholder || '输入你的回答'} value=${value || ''} disabled=${disabled}
       onInput=${(e) => onChange(e.target.value)} aria-labelledby=${`ask-${q.id}`}></textarea>`}
     ${q.type === 'scale' && html`<div class="ask-scale">
       <div class="ask-scale-row">${range(q.min ?? 1, q.max ?? 5).map((n) => html`<button key=${n} class=${cx('ask-num', value === n && 'on')} disabled=${disabled} onClick=${() => onChange(n)} aria-pressed=${value === n}>${n}</button>`)}</div>
@@ -146,35 +146,35 @@ function Question({ q, index, total, value, onChange, onNext, onBack, onSkip, di
     </div>`}
     ${q.type === 'number' && html`<div class="ask-number">
       <input type="range" min=${q.min ?? 0} max=${q.max ?? 100} step=${q.step ?? 1} value=${value} disabled=${disabled} onInput=${(e) => onChange(+e.target.value)} aria-labelledby=${`ask-${q.id}`} />
-      <label class="sr" for=${`n-${q.id}`}>Value</label>
+      <label class="sr" for=${`n-${q.id}`}>数值</label>
       <input id=${`n-${q.id}`} class="inp mono" type="number" min=${q.min} max=${q.max} step=${q.step ?? 1} value=${value} disabled=${disabled} onInput=${(e) => onChange(e.target.value === '' ? null : +e.target.value)} style="width: 110px" />
       ${q.unit && html`<span class="meta">${q.unit}</span>`}
     </div>`}
     ${q.type === 'date' && html`<div class="ask-date">
-      ${[['Today', 0], ['Tomorrow', 1], ['Next Monday', ((8 - new Date().getDay()) % 7) || 7]].map(([label, days]) => {
+      ${[['今天', 0], ['明天', 1], ['下周一', ((8 - new Date().getDay()) % 7) || 7]].map(([label, days]) => {
         const d = new Date(); d.setDate(d.getDate() + days);
         const iso = d.toISOString().slice(0, 10);
         return html`<button key=${label} class=${cx('chip', value === iso && 'on')} disabled=${disabled} onClick=${() => onChange(iso)}>${label}</button>`;
       })}
-      <label class="sr" for=${`d-${q.id}`}>Date</label>
+      <label class="sr" for=${`d-${q.id}`}>日期</label>
       <input id=${`d-${q.id}`} class="inp" type="date" value=${value || ''} disabled=${disabled} onInput=${(e) => onChange(e.target.value)} style="width: 170px" />
     </div>`}
     ${q.type === 'rank' && html`<ol class="ask-rank">${(value || []).map((label, i) => html`<li key=${label}>
       <span class="ask-n">${i + 1}</span><span style="flex: 1">${label}</span>
-      <button class="ib" aria-label=${`Move ${label} up`} disabled=${disabled || i === 0} onClick=${() => onChange(move(value, i, -1))}><${Icon} name="arrow-up" size=${14} /></button>
-      <button class="ib" aria-label=${`Move ${label} down`} disabled=${disabled || i === value.length - 1} onClick=${() => onChange(move(value, i, 1))}><${Icon} name="arrow-down" size=${14} /></button>
+      <button class="ib" aria-label=${`将 ${label} 上移`} disabled=${disabled || i === 0} onClick=${() => onChange(move(value, i, -1))}><${Icon} name="arrow-up" size=${14} /></button>
+      <button class="ib" aria-label=${`将 ${label} 下移`} disabled=${disabled || i === value.length - 1} onClick=${() => onChange(move(value, i, 1))}><${Icon} name="arrow-down" size=${14} /></button>
     </li>`)}</ol>`}
     ${(q.type === 'single' || q.type === 'multi') && html`<div class="ask-own">
-      <label class="sr" for=${`o-${q.id}`}>Or answer in your own words</label>
-      <input id=${`o-${q.id}`} class="bare" placeholder="Or type your own answer…" value=${own} disabled=${disabled}
+      <label class="sr" for=${`o-${q.id}`}>或用自己的话回答</label>
+      <input id=${`o-${q.id}`} class="bare" placeholder="或输入你自己的回答…" value=${own} disabled=${disabled}
         onInput=${(e) => setOwn(e.target.value)} onKeyDown=${(e) => { if (e.key === 'Enter' && own.trim()) { e.preventDefault(); e.stopPropagation(); onNext(multi ? [...picked, own.trim()] : own.trim()); } }} />
     </div>`}
     <div class="ask-foot">
-      ${multi && html`<span class="meta">${picked.length} selected${q.min || q.max ? ` · pick ${q.min && q.max ? `${q.min}–${q.max}` : q.max ? `up to ${q.max}` : `at least ${q.min}`}` : ''}</span>`}
+      ${multi && html`<span class="meta">${picked.length} 项已选${q.min || q.max ? ` · 选 ${q.min && q.max ? `${q.min}–${q.max}` : q.max ? `最多 ${q.max}` : `至少 ${q.min}`} 项` : ''}</span>`}
       <span style="flex: 1"></span>
-      ${onBack && html`<button class="btn btn-g" onClick=${onBack}>Back</button>`}
-      ${onSkip && html`<button class="btn btn-g" disabled=${disabled} onClick=${onSkip}>Skip</button>`}
-      ${(q.type !== 'single' && q.type !== 'confirm' && q.type !== 'select') || total > 1 ? html`<button class="btn btn-p" disabled=${disabled || !ready} onClick=${() => onNext(value)}>${total > 1 && index < total - 1 ? 'Continue' : total > 1 ? 'Review' : 'Send'}</button>` : ''}
+      ${onBack && html`<button class="btn btn-g" onClick=${onBack}>返回</button>`}
+      ${onSkip && html`<button class="btn btn-g" disabled=${disabled} onClick=${onSkip}>跳过</button>`}
+      ${(q.type !== 'single' && q.type !== 'confirm' && q.type !== 'select') || total > 1 ? html`<button class="btn btn-p" disabled=${disabled || !ready} onClick=${() => onNext(value)}>${total > 1 && index < total - 1 ? '继续' : total > 1 ? '检查' : '发送'}</button>` : ''}
     </div>
   </div>`;
 }

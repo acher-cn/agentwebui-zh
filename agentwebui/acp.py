@@ -53,7 +53,7 @@ class Rpc:
 
     async def request(self, method: str, params: dict[str, Any], timeout: float | None = 120) -> Any:
         if self.closed:
-            raise RpcError(-32000, "the agent is not running")
+            raise RpcError(-32000, "智能体未运行")
         number = next(self.ids)
         future: asyncio.Future[Any] = asyncio.get_running_loop().create_future()
         self.pending[number] = future
@@ -95,7 +95,7 @@ class Rpc:
         self.closed = True
         for future in self.pending.values():
             if not future.done():
-                future.set_exception(RpcError(-32000, "the agent stopped"))
+                future.set_exception(RpcError(-32000, "智能体已停止"))
         for task in self.tasks:
             task.cancel()
         if self.on_close:
@@ -119,7 +119,7 @@ class Rpc:
                 return
             error = message.get("error")
             if isinstance(error, dict):
-                future.set_exception(RpcError(int(error.get("code", -32000)), str(error.get("message", "error"))))
+                future.set_exception(RpcError(int(error.get("code", -32000)), str(error.get("message", "未知错误"))))
             else:
                 future.set_result(message.get("result"))
         elif "method" in message and self.on_notification:
@@ -129,7 +129,7 @@ class Rpc:
         handler = self.handlers.get(str(message["method"]))
         try:
             if handler is None:
-                raise RpcError(-32601, f"method not found: {message['method']}")
+                raise RpcError(-32601, f"方法不存在：{message['method']}")
             reply: dict[str, Any] = {"result": await handler(message.get("params") or {})}
         except RpcError as exc:
             reply = {"error": {"code": exc.code, "message": str(exc)}}
@@ -172,7 +172,7 @@ class Session:
                             "description": str(m.get("description") or "")}
                            for m in models["availableModels"] if isinstance(m, dict) and m.get("modelId")]
                 self.legacy_model = True
-                self.config = [{"id": "model", "name": "Model", "category": "model", "type": "select",
+                self.config = [{"id": "model", "name": "模型", "category": "model", "type": "select",
                                 "currentValue": str(models.get("currentModelId") or ""), "options": choices}]
         self._restrict_models()
         self._modes_from_config()
@@ -326,8 +326,8 @@ class AgentProcess:
                     stderr=asyncio.subprocess.PIPE, cwd=self.spec.cwd if os.path.isdir(self.spec.cwd) else None,
                     limit=MAX_LINE)
             except FileNotFoundError:
-                raise AgentError(f"{self.spec.name}: the command {self.spec.command[0]!r} was not found. Install "
-                                 f"it, or fix AGENT_{self.spec.id.upper()}_COMMAND in .env.") from None
+                raise AgentError(f"{self.spec.name}：找不到命令 {self.spec.command[0]!r}。请安装它，"
+                                 f"或修正 .env 中的 AGENT_{self.spec.id.upper()}_COMMAND。") from None
             self.stderr.clear()
             asyncio.create_task(self._drain_stderr(self.proc))
             assert self.proc.stdout and self.proc.stdin
@@ -429,7 +429,7 @@ class AgentProcess:
             raise AgentError(self._why(exc)) from None
         new_id = str((result or {}).get("sessionId") or "")
         if not new_id:
-            raise AgentError(f"{self.spec.name} did not return a session")
+            raise AgentError(f"{self.spec.name} 没有返回会话")
         session = Session(cwd, self.spec.models)
         session.set_modes((result or {}).get("modes"))
         session.set_options(result or {})
@@ -478,9 +478,9 @@ class AgentProcess:
     async def set_mode(self, session_id: str, mode_id: str) -> dict[str, Any] | None:
         session = self.sessions.get(session_id)
         if session is None or self.rpc is None or session.modes is None:
-            raise AgentError(f"{self.spec.name} is not running this chat right now")
+            raise AgentError(f"{self.spec.name} 当前未在运行此对话")
         if mode_id not in {m["id"] for m in session.modes["available"]}:
-            raise AgentError(f"{self.spec.name} has no mode {mode_id!r}")
+            raise AgentError(f"{self.spec.name} 没有模式 {mode_id!r}")
         if session.modes.get("option"):
             await self.set_config(session_id, session.modes["option"], mode_id)
             return session.modes
@@ -496,17 +496,17 @@ class AgentProcess:
         options depend on each other (a model has its own effort levels)."""
         session = self.sessions.get(session_id)
         if session is None or self.rpc is None:
-            raise AgentError(f"{self.spec.name} is not running this chat right now")
+            raise AgentError(f"{self.spec.name} 当前未在运行此对话")
         option = session.option(config_id)
         if option is None:
-            raise ValueError(f"{self.spec.name} has no option {config_id!r}")
+            raise ValueError(f"{self.spec.name} 没有选项 {config_id!r}")
         if option["type"] == "boolean":
             if not isinstance(value, bool):
-                raise ValueError(f"{option['name']} is on or off")
+                raise ValueError(f"{option['name']} 只能开启或关闭")
             params: dict[str, Any] = {"sessionId": session_id, "configId": config_id, "type": "boolean", "value": value}
         else:
             if str(value) not in {c["value"] for c in choices_of(option)}:
-                raise ValueError(f"{option['name']} has no choice {value!r}")
+                raise ValueError(f"{option['name']} 没有选项值 {value!r}")
             value = str(value)
             params = {"sessionId": session_id, "configId": config_id, "value": value}
         try:
@@ -535,11 +535,11 @@ class AgentProcess:
 
     def _why(self, exc: Exception) -> str:
         if isinstance(exc, TimeoutError):
-            return f"{self.spec.name} did not answer in time"
+            return f"{self.spec.name} 未能及时响应"
         tail = self.stderr.decode("utf-8", "replace").strip().splitlines()[-3:]
         detail = f": {' / '.join(tail)}" if tail and not self.running else ""
         if isinstance(exc, RpcError) and "auth" in str(exc).lower():
-            return f"{self.spec.name} needs you to sign in. Sign in with its own command in a terminal, then retry."
+            return f"{self.spec.name} 需要你先登录。请在终端中用它自己的命令登录，然后重试。"
         return f"{self.spec.name}: {exc}{detail}"
 
     async def _drain_stderr(self, proc: asyncio.subprocess.Process) -> None:
@@ -597,14 +597,14 @@ class AgentProcess:
     def _path(self, params: dict[str, Any]) -> Path:
         session = self.sessions.get(str(params.get("sessionId")))
         if session is None:
-            raise RpcError(-32602, "unknown session")
+            raise RpcError(-32602, "未知会话")
         path = Path(str(params.get("path") or ""))
         root = Path(session.cwd).resolve()
         if not path.is_absolute():
-            raise RpcError(-32602, "the path must be absolute")
+            raise RpcError(-32602, "路径必须是绝对路径")
         resolved = path.resolve()
         if resolved != root and root not in resolved.parents:
-            raise RpcError(-32602, f"{path} is outside the chat's folder {root}")
+            raise RpcError(-32602, f"{path} 不在此对话的文件夹 {root} 内")
         return resolved
 
     async def _read_file(self, params: dict[str, Any]) -> dict[str, Any]:
@@ -612,7 +612,7 @@ class AgentProcess:
         try:
             text = path.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError) as exc:
-            raise RpcError(-32603, f"cannot read {path}: {exc}") from None
+            raise RpcError(-32603, f"无法读取 {path}：{exc}") from None
         line, limit = params.get("line"), params.get("limit")
         if isinstance(line, int) or isinstance(limit, int):
             lines = text.splitlines(keepends=True)
@@ -626,7 +626,7 @@ class AgentProcess:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(str(params.get("content") or ""), encoding="utf-8")
         except OSError as exc:
-            raise RpcError(-32603, f"cannot write {path}: {exc}") from None
+            raise RpcError(-32603, f"无法写入 {path}：{exc}") from None
         session = self.sessions.get(str(params.get("sessionId")))
         if session and session.turn:
             session.turn.touch(str(path))

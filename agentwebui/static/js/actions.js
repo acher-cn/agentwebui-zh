@@ -273,7 +273,7 @@ export async function send(text, { target, cwd, files = [], config, project, tem
     return true;
   } catch (e) {
     if (chat?.id) setLive(chat.id, { running: false, following: false });
-    toast(e instanceof ApiError ? e.message : 'Couldn’t send the message.');
+    toast(e instanceof ApiError ? e.message : '消息发送失败。');
     if (edit != null && chat?.id) openChat(chat.id);
     return false;
   }
@@ -281,9 +281,9 @@ export async function send(text, { target, cwd, files = [], config, project, tem
 
 export async function upload(file) {
   const limit = (store.get().config?.upload_mb || 25) * 1024 * 1024;
-  if (file.size > limit) throw new ApiError(413, `${file.name} is larger than ${store.get().config?.upload_mb || 25} MB.`);
+  if (file.size > limit) throw new ApiError(413, `${file.name} 超过 ${store.get().config?.upload_mb || 25} MB 上限。`);
   const data = await readBase64(file);
-  return api('/api/files', { method: 'POST', body: { name: file.name || 'pasted image.png', type: file.type || '', data } });
+  return api('/api/files', { method: 'POST', body: { name: file.name || '粘贴的图片.png', type: file.type || '', data } });
 }
 
 export async function retry(chatId) {
@@ -319,7 +319,7 @@ export async function stop(chatId) {
 
 export async function answer(chatId, questionId, option) {
   try { await api(`/api/chats/${chatId}/permissions/${questionId}`, { method: 'POST', body: { option } }); }
-  catch (e) { toast(e.status === 404 ? 'That question was already answered or has expired.' : e.message); }
+  catch (e) { toast(e.status === 404 ? '这个问题已被回答或已过期。' : e.message); }
 }
 
 export async function setMode(chatId, mode) {
@@ -349,7 +349,7 @@ export async function setConfig(chatId, option, value) {
     const mode = config.find((o) => o.category === 'mode' && o.type === 'select');
     const agent = { ...(current.agent || {}), config };
     if (mode && agent.modes) agent.modes = { ...agent.modes, current: mode.currentValue };
-    const note = option.type === 'boolean' ? `${option.name} ${value ? 'on' : 'off'}` : `Switched to ${choiceName({ ...option, currentValue: value })}`;
+    const note = option.type === 'boolean' ? `${option.name} ${value ? '已开启' : '已关闭'}` : `已切换到 ${choiceName({ ...option, currentValue: value })}`;
     const marker = { id: `note-${Date.now()}`, role: 'note', content: note };
     store.set({ chat: { ...current, agent, messages: [...current.messages, marker] } });
     if (option.category === 'model' || option.id === 'model') local.set(`agentConfig:${chat.target}`, { ...local.get(`agentConfig:${chat.target}`, {}), [option.id]: value });
@@ -379,10 +379,10 @@ export async function switchAgentProvider(agentId, providerId) {
     const cwd = chat.cwd;
     if (cwd) store.set({ draftCwd: cwd });
     newChat(`agent:${agentId}`, { temporary: !!chat.temporary, project: chat.project_id || null });
-    toast('Provider switched. A new chat is ready.');
+    toast('服务商已切换，新对话已准备好。');
   } else {
     const name = result?.provider?.providers?.find((p) => p.id === providerId)?.name || providerId;
-    toast(`Provider switched to ${name}.`);
+    toast(`服务商已切换到 ${name}。`);
   }
   return result;
 }
@@ -418,16 +418,16 @@ export async function updateChat(id, patch, done) {
 }
 
 export const renameChat = (id, title) => updateChat(id, { title });
-export const pinChat = (id, pinned) => updateChat(id, { pinned }, pinned ? 'Pinned.' : 'Unpinned.');
-export const archiveChat = (id, archived) => updateChat(id, { archived }, archived ? 'Archived. Find it under Archived in the sidebar.' : 'Moved back to your chats.');
-export const moveToProject = (id, projectId) => updateChat(id, { project_id: projectId || '' }, projectId ? 'Moved to the project.' : 'Removed from the project.');
+export const pinChat = (id, pinned) => updateChat(id, { pinned }, pinned ? '已置顶。' : '已取消置顶。');
+export const archiveChat = (id, archived) => updateChat(id, { archived }, archived ? '已归档，可在侧边栏的“已归档”里找到。' : '已移回对话列表。');
+export const moveToProject = (id, projectId) => updateChat(id, { project_id: projectId || '' }, projectId ? '已移动到项目。' : '已移出项目。');
 
 export async function cloneChat(id) {
   try {
     const copy = await api(`/api/chats/${id}/clone`, { method: 'POST' });
     await loadChats();
     navigate(`#/c/${copy.id}`);
-    toast('Cloned. The copy starts a new agent session when you send.');
+    toast('已复制。发送时副本会开启新的智能体会话。');
   } catch (e) { toast(e.message); }
 }
 
@@ -437,7 +437,7 @@ export async function deleteChat(id) {
     drafts.set(id, '');
     if (store.get().route.id === id) navigate('#/');
     await loadChats();
-    toast('Chat deleted.');
+    toast('对话已删除。');
   } catch (e) { toast(e.message); }
 }
 
@@ -445,18 +445,18 @@ export async function deleteChat(id) {
 export async function exportChat(id, format) {
   try {
     const chat = store.get().chat?.id === id ? store.get().chat : await api(`/api/chats/${id}`);
-    const name = (chat.title || 'chat').replace(/[^\w\- ]+/g, '').trim().slice(0, 60) || 'chat';
+    const name = (chat.title || '对话').replace(/[^\w\- \u4e00-\u9fff]+/g, '').trim().slice(0, 60) || '对话';
     if (format === 'json') {
       saveFile(`${name}.json`, JSON.stringify({ title: chat.title, kind: chat.kind, target: chat.target, cwd: chat.cwd, created_at: chat.created_at,
         messages: chat.messages.filter((m) => m.role !== 'note').map(({ role, content, parts, meta, created_at }) => ({ role, content, parts, meta, created_at })) }, null, 2), 'application/json');
       return;
     }
     const who = describeTarget(chatTarget(chat))?.name || chat.target;
-    const lines = [`# ${chat.title || 'Chat'}`, '', `_${who} · ${new Date(chat.created_at * 1000).toLocaleString()}_`, ''];
+    const lines = [`# ${chat.title || '对话'}`, '', `_${who} · ${new Date(chat.created_at * 1000).toLocaleString('zh-CN')}_`, ''];
     for (const m of chat.messages) {
       if (m.role === 'note') continue;
-      lines.push(m.role === 'user' ? '## You' : `## ${m.meta?.agent || who}`, '');
-      for (const f of m.meta?.files || []) lines.push(`- Attached: ${f.name}`);
+      lines.push(m.role === 'user' ? '## 你' : `## ${m.meta?.agent || who}`, '');
+      for (const f of m.meta?.files || []) lines.push(`- 附件：${f.name}`);
       lines.push(m.content || '', '');
     }
     saveFile(`${name}.md`, lines.join('\n'), 'text/markdown');
@@ -468,7 +468,7 @@ export async function saveProject(id, fields) {
   try {
     const project = await api(id ? `/api/projects/${id}` : '/api/projects', { method: id ? 'PATCH' : 'POST', body: fields });
     await loadProjects();
-    toast(id ? 'Project saved.' : `Created ${project.name}.`);
+    toast(id ? '项目已保存。' : `已创建 ${project.name}。`);
     return project;
   } catch (e) { toast(e.message); return null; }
 }
@@ -477,7 +477,7 @@ export async function deleteProject(id) {
   try {
     await api(`/api/projects/${id}`, { method: 'DELETE' });
     await Promise.all([loadProjects(), loadChats()]);
-    toast('Project deleted. Its chats are kept.');
+    toast('项目已删除，其中的对话已保留。');
   } catch (e) { toast(e.message); }
 }
 
@@ -502,18 +502,18 @@ function notify(title, body, id) {
     n.onclick = () => { window.focus(); navigate(`#/c/${id}`); n.close(); };
   } catch { /* not shown */ }
 }
-function chatTitle(id) { return store.get().chats.find((c) => c.id === id)?.title || 'A chat'; }
+function chatTitle(id) { return store.get().chats.find((c) => c.id === id)?.title || '一个对话'; }
 function elsewhere(id) { return document.hidden || store.get().chat?.id !== id; }
 function notifyWaiting(id) {
   const prefs = store.get().chatPrefs || {};
   if (!prefs.notifyWaiting) return;
-  notify('Waiting for you', `${chatTitle(id)} needs your answer.`, id);
-  if (prefs.inApp && !document.hidden && store.get().chat?.id !== id) toast(`${chatTitle(id)} is waiting for you.`, { action: 'Open', onAction: () => navigate(`#/c/${id}`) });
+  notify('正在等你', `${chatTitle(id)} 需要你的回答。`, id);
+  if (prefs.inApp && !document.hidden && store.get().chat?.id !== id) toast(`${chatTitle(id)} 正在等你。`, { action: '打开', onAction: () => navigate(`#/c/${id}`) });
 }
 function notifyDone(id, live) {
   const prefs = store.get().chatPrefs || {};
   const failed = !!live.error;
   if (failed ? !prefs.notifyFail : !prefs.notifyFinish) return;
-  notify(failed ? 'A reply failed' : 'Reply finished', chatTitle(id), id);
-  if (prefs.inApp && !document.hidden && elsewhere(id)) toast(failed ? `The reply in ${chatTitle(id)} failed.` : `${chatTitle(id)} has a reply.`, { action: 'Open', onAction: () => navigate(`#/c/${id}`) });
+  notify(failed ? '回复失败' : '回复已完成', chatTitle(id), id);
+  if (prefs.inApp && !document.hidden && elsewhere(id)) toast(failed ? `${chatTitle(id)} 的回复失败了。` : `${chatTitle(id)} 有新回复。`, { action: '打开', onAction: () => navigate(`#/c/${id}`) });
 }

@@ -137,17 +137,17 @@ def load(env_file: Path | None = None, environ: dict[str, str] | None = None) ->
         if kind == "PROVIDER":
             url = values.get("URL", "").rstrip("/")
             if not url:
-                raise ConfigError(f"PROVIDER_{ident.upper()}_URL is missing")
+                raise ConfigError(f"缺少 PROVIDER_{ident.upper()}_URL")
             models = tuple(m.strip() for m in values.get("MODELS", "").split(",") if m.strip())
             local = values.get("LOCAL", "").strip().lower()
             if local and local not in ("1", "true", "yes", "on", "0", "false", "no", "off"):
-                raise ConfigError(f"PROVIDER_{ident.upper()}_LOCAL takes true or false, not {values['LOCAL']!r}")
+                raise ConfigError(f"PROVIDER_{ident.upper()}_LOCAL 只能填 true 或 false，不能填 {values['LOCAL']!r}")
             providers.append(Provider(ident, values.get("NAME") or ident, url, values.get("KEY", ""), models,
                                       _yes(local) if local else None))
         else:
             command = tuple(shlex.split(values.get("COMMAND", "")))
             if not command:
-                raise ConfigError(f"AGENT_{ident.upper()}_COMMAND is missing")
+                raise ConfigError(f"缺少 AGENT_{ident.upper()}_COMMAND")
             models = tuple(m.strip() for m in values.get("MODELS", "").split(",") if m.strip())
             provider_command = tuple(shlex.split(values.get("PROVIDER", "")))
             agents.append(Agent(ident, values.get("NAME") or ident, command,
@@ -159,7 +159,7 @@ def load(env_file: Path | None = None, environ: dict[str, str] | None = None) ->
         idle = float(env.get("AGENT_IDLE_MINUTES", "10"))
         upload_mb = int(env.get("UPLOAD_MB", "25"))
     except ValueError as exc:
-        raise ConfigError(f"not a number: {exc}") from None
+        raise ConfigError(f"不是数字：{exc}") from None
     roots = tuple(str(Path(os.path.expanduser(r.strip())).resolve())
                   for r in env.get("FILES_ROOTS", "").split(",") if r.strip())
     settings = Settings(
@@ -177,16 +177,16 @@ def load(env_file: Path | None = None, environ: dict[str, str] | None = None) ->
         frame_ancestors=tuple(env.get("FRAME_ANCESTORS", "").split()),
         lock_model=_yes(env.get("LOCK_MODEL", "")), lock_folder=_yes(env.get("LOCK_FOLDER", "")))
     if not settings.password and not is_loopback(settings.host):
-        raise ConfigError(f"HOST={settings.host} is reachable from other machines: set PASSWORD in .env")
+        raise ConfigError(f"HOST={settings.host} 可被其他机器访问：请在 .env 中设置 PASSWORD")
     if settings.login_email and not settings.password:
-        raise ConfigError("LOGIN_EMAIL is asked for together with PASSWORD, so it needs PASSWORD too")
+        raise ConfigError("LOGIN_EMAIL 需与 PASSWORD 一起使用，因此也需要设置 PASSWORD")
     if settings.embed_secret and not settings.password:
-        raise ConfigError("EMBED_SECRET signs browsers in, so it needs PASSWORD too")
+        raise ConfigError("EMBED_SECRET 用于让浏览器登录，因此也需要设置 PASSWORD")
     if settings.embed_secret and len(settings.embed_secret) < 32:
-        raise ConfigError("EMBED_SECRET is too short: use at least 32 characters")
+        raise ConfigError("EMBED_SECRET 太短：请使用至少 32 个字符")
     bad = [a for a in settings.frame_ancestors if not a.startswith(("https://", "http://"))]
     if bad:
-        raise ConfigError(f"FRAME_ANCESTORS takes full origins like https://app.example.com, not {bad[0]!r}")
+        raise ConfigError(f"FRAME_ANCESTORS 需要填写完整来源（如 https://app.example.com），不能填 {bad[0]!r}")
     return settings
 
 

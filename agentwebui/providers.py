@@ -78,12 +78,12 @@ class Providers:
             async with self.http.get(f"{provider.url}/models", headers=self._headers(provider),
                                      timeout=aiohttp.ClientTimeout(total=10)) as response:
                 if response.status != 200:
-                    error = f"{provider.name} answered {response.status} for its model list"
+                    error = f"{provider.name} 的模型列表请求返回了 {response.status}"
                 else:
                     body = await response.json(content_type=None)
                     names = sorted(str(item["id"]) for item in body.get("data") or [] if item.get("id"))
         except (aiohttp.ClientError, TimeoutError, ValueError) as exc:
-            error = f"{provider.name} could not be reached ({type(exc).__name__})"
+            error = f"无法连接 {provider.name}（{type(exc).__name__}）"
         if error:
             log.warning(error)
         self._models[provider.id] = (time.monotonic(), names, error)
@@ -95,7 +95,7 @@ class Providers:
         provider_id, _, model = target.partition("/")
         provider = self.providers.get(provider_id)
         if provider is None or not model:
-            raise ProviderError(f"unknown model {target!r}")
+            raise ProviderError(f"未知模型 {target!r}")
         body = {"model": model, "messages": history, "stream": True, "stream_options": {"include_usage": True},
                 **(params or {})}
         timeout = aiohttp.ClientTimeout(total=None, sock_connect=15, sock_read=300)
@@ -129,7 +129,7 @@ class Providers:
                     if isinstance(chunk.get("usage"), dict):
                         yield "usage", chunk["usage"]
         except (aiohttp.ClientError, TimeoutError) as exc:
-            raise ProviderError(f"{provider.name} could not be reached ({type(exc).__name__})") from None
+            raise ProviderError(f"无法连接 {provider.name}（{type(exc).__name__}）") from None
 
 
 def _error_text(text: str) -> str:

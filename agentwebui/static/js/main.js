@@ -39,11 +39,11 @@ function Overlay() {
 }
 
 function Lightbox({ src, alt, onClose }) {
-  return html`<${Dialog} onClose=${onClose} label=${alt || 'Image'} width=${1100} class="lightbox">
-    <div class="lb-head"><span class="g">${alt || 'Image'}</span>
-      <a class="btn btn-g btn-sm" href=${src} download=${alt || 'image'}><${Icon} name="download" size=${14} />Download</a>
-      <a class="btn btn-g btn-sm" href=${src} target="_blank" rel="noopener">Open</a>
-      <button class="ib" aria-label="Close" onClick=${onClose} data-autofocus><${Icon} name="close" /></button></div>
+  return html`<${Dialog} onClose=${onClose} label=${alt || '图片'} width=${1100} class="lightbox">
+    <div class="lb-head"><span class="g">${alt || '图片'}</span>
+      <a class="btn btn-g btn-sm" href=${src} download=${alt || 'image'}><${Icon} name="download" size=${14} />下载</a>
+      <a class="btn btn-g btn-sm" href=${src} target="_blank" rel="noopener">打开</a>
+      <button class="ib" aria-label="关闭" onClick=${onClose} data-autofocus><${Icon} name="close" /></button></div>
     <div class="lb-body"><img src=${src} alt=${alt || ''} /></div>
   <//>`;
 }
@@ -57,11 +57,11 @@ function Voice() {
 function Rename({ id, title, onClose }) {
   let value = title;
   const save = () => { if (value.trim()) renameChat(id, value.trim()); onClose(); };
-  return html`<${Dialog} onClose=${onClose} label="Rename chat" width=${420}>
-    <div class="dh"><div><h3>Rename chat</h3></div></div>
-    <div class="db"><div class="f"><label for="rename">Title</label>
+  return html`<${Dialog} onClose=${onClose} label="重命名对话" width=${420}>
+    <div class="dh"><div><h3>重命名对话</h3></div></div>
+    <div class="db"><div class="f"><label for="rename">标题</label>
       <input id="rename" class="inp" value=${title} data-autofocus onInput=${(e) => { value = e.target.value; }} onKeyDown=${(e) => e.key === 'Enter' && save()} /></div></div>
-    <div class="df"><button class="btn btn-g" onClick=${onClose}>Cancel</button><button class="btn btn-p" onClick=${save}>Rename chat</button></div>
+    <div class="df"><button class="btn btn-g" onClick=${onClose}>取消</button><button class="btn btn-p" onClick=${save}>重命名对话</button></div>
   <//>`;
 }
 
@@ -74,7 +74,7 @@ function Shell() {
     : html`<${SystemState} kind="missing" />`;
   if (route.name === 'settings') return html`<div class="shell">${screen}</div>`;
   return html`<div class=${cx('shell', sidebar === 'rail' && 'collapsed')}>
-    <a class="skip" href="#composer" onClick=${(e) => { e.preventDefault(); document.getElementById('composer')?.focus(); }}>Skip to message box</a>
+    <a class="skip" href="#composer" onClick=${(e) => { e.preventDefault(); document.getElementById('composer')?.focus(); }}>跳到输入框</a>
     <div class="side-slot">${sidebar === 'rail' ? html`<${Rail} />` : html`<${Sidebar} />`}</div>
     <div class="rail-slot"><${Rail} /></div>
     ${drawer && html`<div class="scrim drawer-scrim" onClick=${() => store.set({ drawer: false })}></div><${Sidebar} drawer=${true} />`}

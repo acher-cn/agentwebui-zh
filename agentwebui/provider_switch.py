@@ -31,10 +31,10 @@ def _text(value: Any) -> str:
 def normalize_provider_state(raw: Any) -> dict[str, Any]:
     """Keep only the plain provider fields a picker needs; skip malformed choices."""
     if not isinstance(raw, dict):
-        raise ProviderSwitchError("the provider switcher's state must be a JSON object")
+        raise ProviderSwitchError("服务商切换工具的状态必须是 JSON 对象")
     entries = raw.get("providers")
     if not isinstance(entries, list):
-        raise ProviderSwitchError("the provider switcher's state needs a providers array")
+        raise ProviderSwitchError("服务商切换工具的状态需要包含 providers 数组")
     providers: list[dict[str, str]] = []
     seen: set[str] = set()
     for entry in entries[:MAX_PROVIDERS]:
@@ -60,7 +60,7 @@ def normalize_provider_state(raw: Any) -> dict[str, Any]:
 async def _run(agent: Agent, *args: str, timeout: float) -> tuple[int, str, str]:
     command = (*agent.provider_command, *args)
     if not agent.provider_command:
-        raise ProviderSwitchError("this agent has no provider switcher configured")
+        raise ProviderSwitchError("此智能体未配置服务商切换工具")
     try:
         process = await asyncio.create_subprocess_exec(
             *command,
@@ -70,19 +70,19 @@ async def _run(agent: Agent, *args: str, timeout: float) -> tuple[int, str, str]
             cwd=agent.cwd if os.path.isdir(agent.cwd) else None,
         )
     except OSError as exc:
-        raise ProviderSwitchError(f"could not start the provider switcher: {exc}") from None
+        raise ProviderSwitchError(f"无法启动服务商切换工具：{exc}") from None
     try:
         stdout, stderr = await asyncio.wait_for(process.communicate(), timeout)
     except TimeoutError:
         process.kill()
         await process.wait()
-        raise ProviderSwitchError("the provider switcher timed out") from None
+        raise ProviderSwitchError("服务商切换工具超时") from None
     return process.returncode or 0, stdout.decode("utf-8", "replace"), stderr.decode("utf-8", "replace")
 
 
 def _failure(code: int, stdout: str, stderr: str) -> ProviderSwitchError:
-    detail = _text(stderr) or _text(stdout) or f"it exited with status {code}"
-    return ProviderSwitchError(f"the provider switcher failed: {detail[:400]}")
+    detail = _text(stderr) or _text(stdout) or f"它以状态码 {code} 退出"
+    return ProviderSwitchError(f"服务商切换工具执行失败：{detail[:400]}")
 
 
 async def read_provider_state(agent: Agent) -> dict[str, Any]:
@@ -92,7 +92,7 @@ async def read_provider_state(agent: Agent) -> dict[str, Any]:
     try:
         raw = json.loads(stdout)
     except ValueError:
-        raise ProviderSwitchError("the provider switcher's state is not valid JSON") from None
+        raise ProviderSwitchError("服务商切换工具的状态不是有效的 JSON") from None
     return normalize_provider_state(raw)
 
 

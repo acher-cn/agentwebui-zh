@@ -18,15 +18,15 @@ export async function api(path, { method = 'GET', body, raw = false } = {}) {
   try {
     response = await fetch(path, init);
   } catch {
-    throw new ApiError(0, 'Couldn’t reach the server. Check that it is running.');
+    throw new ApiError(0, '无法连接服务器，请确认它正在运行。');
   }
   if (response.status === 401) {
     store.set({ signedIn: false });
-    throw new ApiError(401, 'Sign in first.');
+    throw new ApiError(401, '请先登录。');
   }
   if (!response.ok) {
     const data = await response.json().catch(() => ({}));
-    throw new ApiError(response.status, data.error || `The server answered ${response.status}.`);
+    throw new ApiError(response.status, data.error || `服务器返回了 ${response.status}。`);
   }
   if (raw) return response;
   return response.status === 204 || response.status === 202 ? null : response.json();
@@ -131,32 +131,32 @@ export function navigate(hash) {
 
 export function greeting(date = new Date()) {
   const h = date.getHours();
-  return h < 5 ? 'Good evening' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+  return h < 5 ? '晚上好' : h < 12 ? '早上好' : h < 18 ? '下午好' : '晚上好';
 }
 
 export function dayGroup(seconds, now = new Date()) {
   const d = new Date(seconds * 1000);
   const start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   const t = d.getTime();
-  if (t >= start) return 'Today';
-  if (t >= start - 864e5) return 'Yesterday';
-  if (t >= start - 7 * 864e5) return 'Previous 7 days';
-  if (t >= start - 30 * 864e5) return 'Previous 30 days';
-  return d.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+  if (t >= start) return '今天';
+  if (t >= start - 864e5) return '昨天';
+  if (t >= start - 7 * 864e5) return '最近 7 天';
+  if (t >= start - 30 * 864e5) return '最近 30 天';
+  return d.toLocaleDateString('zh-CN', { month: 'long', year: 'numeric' });
 }
 
 export function ago(seconds) {
   const s = Math.max(0, Date.now() / 1000 - seconds);
-  if (s < 60) return 'just now';
-  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
-  if (s < 86400) return `${Math.floor(s / 3600)} hour${s >= 7200 ? 's' : ''} ago`;
-  if (s < 172800) return 'yesterday';
-  return new Date(seconds * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  if (s < 60) return '刚刚';
+  if (s < 3600) return `${Math.floor(s / 60)} 分钟前`;
+  if (s < 86400) return `${Math.floor(s / 3600)} 小时前`;
+  if (s < 172800) return '昨天';
+  return new Date(seconds * 1000).toLocaleDateString('zh-CN', { month: 'short', day: 'numeric' });
 }
 
 export function secs(value) {
   if (value == null) return '';
-  return value < 10 ? `${value.toFixed(1)} s` : value < 60 ? `${Math.round(value)} s` : `${Math.floor(value / 60)}m ${Math.round(value % 60)}s`;
+  return value < 10 ? `${value.toFixed(1)} 秒` : value < 60 ? `${Math.round(value)} 秒` : `${Math.floor(value / 60)}分 ${Math.round(value % 60)}秒`;
 }
 
 // Whether `path` is `root` or inside it. Works with a root of "/" and with Windows separators.
@@ -216,8 +216,8 @@ export const fileUrl = (id, download) => `/api/files/${id}${download ? '?downloa
 export const rawUrl = (path, download) => `/api/fs/raw?path=${encodeURIComponent(path)}${download ? '&download=1' : ''}`;
 
 export async function copyText(text) {
-  try { await navigator.clipboard.writeText(text); toast('Copied.'); }
-  catch { toast('Couldn’t copy. Select the text and copy it yourself.'); }
+  try { await navigator.clipboard.writeText(text); toast('已复制。'); }
+  catch { toast('复制失败，请选中文本手动复制。'); }
 }
 
 // A stable gradient for a provider, like the logos in the model picker.

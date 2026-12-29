@@ -23,11 +23,11 @@ export function ChatScreen() {
   useEffect(() => { stick.current = true; }, [chat?.id]);
   useEffect(() => {
     if (wasRunning.current && !live?.running) {
-      setAnnounce(live?.error ? 'The reply failed.' : 'Reply finished.');
+      setAnnounce(live?.error ? '回复失败。' : '回复完成。');
       const { chatPrefs, voice } = store.get();
       if (chatPrefs.autoRead && !voice?.active && live?.lastReply?.content && !document.hidden) speak(live.lastReply.content);
     }
-    if (live?.waiting) setAnnounce('Waiting for your answer.');
+    if (live?.waiting) setAnnounce('等你回答。');
     wasRunning.current = !!live?.running;
   }, [live?.running, live?.waiting]);
   if (!chat) return null;
@@ -40,7 +40,7 @@ export function ChatScreen() {
   const lastReal = messages.reduce((n, m, i) => (m.role === 'note' ? n : i), -1);
   return html`<div class="chat-screen">
     <${ChatHeader} chat=${chat} live=${live} />
-    ${chat.temporary && html`<div class="banner temp"><${Icon} name="temporary" /><span>Temporary chat. It isn’t saved and disappears when you leave it.</span></div>`}
+    ${chat.temporary && html`<div class="banner temp"><${Icon} name="temporary" /><span>临时对话，不会保存，离开后就消失。</span></div>`}
     <div class="chat-body">
       <div class="chat-main">
         <div class="messages" ref=${scroller} onScroll=${onScroll} aria-busy=${!!live?.running}>
@@ -57,7 +57,7 @@ export function ChatScreen() {
           <div class="column">
             <${Composer} key=${chat.id} chat=${chat} target=${chatTarget(chat)} live=${live}
               onTarget=${(t) => switchModel(chat.id, t)} temporary=${chat.temporary} />
-            <p class="disclaimer">${chat.kind === 'agent' ? 'Agents can make mistakes. Check changes before you keep them.' : 'Replies can be wrong. Check anything important.'}</p>
+            <p class="disclaimer">${chat.kind === 'agent' ? '智能体也可能出错，保留改动前请先检查。' : '回复可能有误，重要内容请自行核实。'}</p>
           </div>
         </div>
       </div>
@@ -76,19 +76,19 @@ function ChatHeader({ chat, live }) {
   const isAgent = chat.kind === 'agent';
   const info = describeTarget(chatTarget(chat), config);
   const project = projects.find((p) => p.id === chat.project_id);
-  const remove = () => confirm({ title: 'Delete this chat?', danger: true, action: 'Delete chat',
-    body: `“${chat.title || 'New chat'}” and its messages are removed for good.`, onConfirm: () => deleteChat(chat.id) });
+  const remove = () => confirm({ title: '删除这个对话？', danger: true, action: '删除对话',
+    body: `“${chat.title || '新对话'}”及其消息将被永久删除。`, onConfirm: () => deleteChat(chat.id) });
   const rename = () => store.set({ overlay: { type: 'rename', id: chat.id, title: chat.title || '' } });
-  const titleItems = chat.temporary ? html`<${MenuItem} icon="delete" danger onClick=${() => deleteChat(chat.id)}>Delete now<//>` : html`
-    <${MenuItem} icon="edit" onClick=${rename}>Rename<//>
-    <${MenuItem} icon="pin" onClick=${() => pinChat(chat.id, !chat.pinned)}>${chat.pinned ? 'Unpin' : 'Pin'}<//>
-    <${MenuItem} icon="layers" onClick=${() => store.set({ overlay: { type: 'move', chat } })}>Move to project…<//>
-    <${MenuItem} icon="clone" onClick=${() => cloneChat(chat.id)}>Clone<//>
-    <${MenuItem} icon="archive" onClick=${() => archiveChat(chat.id, !chat.archived)}>${chat.archived ? 'Unarchive' : 'Archive'}<//>
+  const titleItems = chat.temporary ? html`<${MenuItem} icon="delete" danger onClick=${() => deleteChat(chat.id)}>立即删除<//>` : html`
+    <${MenuItem} icon="edit" onClick=${rename}>重命名<//>
+    <${MenuItem} icon="pin" onClick=${() => pinChat(chat.id, !chat.pinned)}>${chat.pinned ? '取消置顶' : '置顶'}<//>
+    <${MenuItem} icon="layers" onClick=${() => store.set({ overlay: { type: 'move', chat } })}>移到项目…<//>
+    <${MenuItem} icon="clone" onClick=${() => cloneChat(chat.id)}>克隆<//>
+    <${MenuItem} icon="archive" onClick=${() => archiveChat(chat.id, !chat.archived)}>${chat.archived ? '取消归档' : '归档'}<//>
     <${MenuSep} />
-    <${MenuItem} icon="delete" danger onClick=${remove}>Delete…<//>`;
+    <${MenuItem} icon="delete" danger onClick=${remove}>删除…<//>`;
   return html`<header class="chat-header">
-    <button class="ib phone-only" aria-label="Open menu" onClick=${() => store.set({ drawer: true })}><${Icon} name="menu" /></button>
+    <button class="ib phone-only" aria-label="打开菜单" onClick=${() => store.set({ drawer: true })}><${Icon} name="menu" /></button>
     <div class="crumbs">
       ${isAgent
         ? html`<a class="crumb-root" href=${config?.roots?.length ? `#/files?path=${encodeURIComponent(chat.cwd)}` : '#/'} title=${chat.cwd}
@@ -97,38 +97,38 @@ function ChatHeader({ chat, live }) {
         : html`<a class="crumb-root" href="#/" onClick=${(e) => { e.preventDefault(); newChat(); }}><span class="crumb-dot"></span>${config?.brand?.name || 'AgentWebUI'}</a>`}
       <span class="crumb-sep">/</span>
       <button class="crumb-title" ref=${titleMenu.ref} aria-haspopup="menu" aria-expanded=${titleMenu.open} onClick=${titleMenu.toggle}>
-        <span>${chat.title || 'New chat'}</span><${Icon} name="chevron-down" size=${14} style="color: var(--tx-3)" />
+        <span>${chat.title || '新对话'}</span><${Icon} name="chevron-down" size=${14} style="color: var(--tx-3)" />
       </button>
       ${chat.pinned && html`<${Icon} name="pin" size=${13} style="color: var(--tx-3)" />`}
-      ${chat.temporary && html`<span class="pill"><${Icon} name="temporary" />Temporary</span>`}
+      ${chat.temporary && html`<span class="pill"><${Icon} name="temporary" />临时</span>`}
       ${live?.waiting
-        ? html`<span class="pill warn"><${Icon} name="waiting" />Waiting for you</span>`
-        : live?.running && isAgent && html`<span class="pill ac"><span class="st run" style="width: 12px; height: 12px; border-width: 1.5px"></span>Working</span>`}
+        ? html`<span class="pill warn"><${Icon} name="waiting" />等你回复</span>`
+        : live?.running && isAgent && html`<span class="pill ac"><span class="st run" style="width: 12px; height: 12px; border-width: 1.5px"></span>工作中</span>`}
     </div>
     <div class="phone-title phone-only" onClick=${() => !isAgent && openPicker({ value: chatTarget(chat), chat, onPick: (t) => switchModel(chat.id, t) })}>
-      <span class="pt">${chat.title || 'New chat'}</span>
+      <span class="pt">${chat.title || '新对话'}</span>
       <span class="ps">${info?.name || ''}${!isAgent && html`<${Icon} name="chevron-down" size=${12} />`}</span>
     </div>
     <div class="header-actions">
-      ${!isAgent && html`<button class=${cx('ib hide-sm', inspector === 'controls' && 'on')} aria-label="Chat controls" title="Chat controls" onClick=${() => toggleInspector('controls')}><${Icon} name="settings" /></button>`}
-      <button class=${cx('ib hide-sm', inspector === 'context' && 'on')} aria-label=${isAgent ? 'Context panel' : 'Context'} title="Context for this chat" onClick=${() => toggleInspector('context')}><${Icon} name="gauge" /></button>
-      <button class=${cx('ib hide-sm', inspector === 'files' && 'on')} aria-label="Files in this chat" title="Files in this chat" onClick=${() => toggleInspector('files')}><${Icon} name="attach" /></button>
-      <button class="ib hide-sm" ref=${bell.ref} aria-label="Notifications" title="Notifications" onClick=${bell.toggle}><${Icon} name="notification" /></button>
+      ${!isAgent && html`<button class=${cx('ib hide-sm', inspector === 'controls' && 'on')} aria-label="对话设置" title="对话设置" onClick=${() => toggleInspector('controls')}><${Icon} name="settings" /></button>`}
+      <button class=${cx('ib hide-sm', inspector === 'context' && 'on')} aria-label=${isAgent ? '上下文面板' : '上下文'} title="本对话的上下文" onClick=${() => toggleInspector('context')}><${Icon} name="gauge" /></button>
+      <button class=${cx('ib hide-sm', inspector === 'files' && 'on')} aria-label="本对话的文件" title="本对话的文件" onClick=${() => toggleInspector('files')}><${Icon} name="attach" /></button>
+      <button class="ib hide-sm" ref=${bell.ref} aria-label="通知" title="通知" onClick=${bell.toggle}><${Icon} name="notification" /></button>
       <span class="hsep hide-sm"></span>
-      <button class="btn hide-sm" ref=${exportMenu.ref} aria-haspopup="menu" onClick=${exportMenu.toggle}><${Icon} name="export" size=${15} />Export</button>
-      <button class="ib" aria-label="More actions" ref=${more.ref} aria-haspopup="menu" onClick=${more.toggle}><${Icon} name="more" /></button>
-      <button class="ib phone-only" aria-label="New chat" onClick=${() => newChat()}><${Icon} name="new-chat" /></button>
+      <button class="btn hide-sm" ref=${exportMenu.ref} aria-haspopup="menu" onClick=${exportMenu.toggle}><${Icon} name="export" size=${15} />导出</button>
+      <button class="ib" aria-label="更多操作" ref=${more.ref} aria-haspopup="menu" onClick=${more.toggle}><${Icon} name="more" /></button>
+      <button class="ib phone-only" aria-label="新对话" onClick=${() => newChat()}><${Icon} name="new-chat" /></button>
     </div>
-    ${titleMenu.open && html`<${Menu} anchor=${titleMenu.ref} onClose=${titleMenu.close} label="Chat" width=${210}>${titleItems}<//>`}
-    ${exportMenu.open && html`<${Menu} anchor=${exportMenu.ref} onClose=${exportMenu.close} label="Export" width=${220} align="end">
+    ${titleMenu.open && html`<${Menu} anchor=${titleMenu.ref} onClose=${titleMenu.close} label="对话" width=${210}>${titleItems}<//>`}
+    ${exportMenu.open && html`<${Menu} anchor=${exportMenu.ref} onClose=${exportMenu.close} label="导出" width=${220} align="end">
       <${MenuItem} icon="file-text" onClick=${() => exportChat(chat.id, 'md')}>Markdown (.md)<//>
       <${MenuItem} icon="workspace" onClick=${() => exportChat(chat.id, 'json')}>JSON (.json)<//>
     <//>`}
-    ${more.open && html`<${Menu} anchor=${more.ref} onClose=${more.close} label="More actions" width=${230} align="end">
-      <${MenuItem} icon="gauge" onClick=${() => toggleInspector('context')}>Context panel<//>
-      <${MenuItem} icon="attach" onClick=${() => toggleInspector('files')}>Files in this chat<//>
-      ${!isAgent && html`<${MenuItem} icon="settings" onClick=${() => toggleInspector('controls')}>Chat controls<//>`}
-      <${MenuItem} icon="export" onClick=${() => exportChat(chat.id, 'md')}>Export as Markdown<//>
+    ${more.open && html`<${Menu} anchor=${more.ref} onClose=${more.close} label="更多操作" width=${230} align="end">
+      <${MenuItem} icon="gauge" onClick=${() => toggleInspector('context')}>上下文面板<//>
+      <${MenuItem} icon="attach" onClick=${() => toggleInspector('files')}>本对话的文件<//>
+      ${!isAgent && html`<${MenuItem} icon="settings" onClick=${() => toggleInspector('controls')}>对话设置<//>`}
+      <${MenuItem} icon="export" onClick=${() => exportChat(chat.id, 'md')}>导出为 Markdown<//>
       <${MenuSep} />
       ${titleItems}
     <//>`}
@@ -141,33 +141,33 @@ function NotifyMenu({ anchor, onClose }) {
   const state = supported ? Notification.permission : 'unsupported';
   const ask = async () => {
     const result = await Notification.requestPermission();
-    toast(result === 'granted' ? 'You’ll be notified when a reply needs you or finishes while this tab is in the background.' : 'Notifications stay off. You can allow them in your browser’s site settings.');
+    toast(result === 'granted' ? '当回复需要你处理，或在后台完成时，会通知你。' : '通知仍处于关闭状态，你可以在浏览器的网站设置里允许通知。');
   };
-  return html`<${Menu} anchor=${anchor} onClose=${onClose} label="Notifications" width=${300} align="end">
+  return html`<${Menu} anchor=${anchor} onClose=${onClose} label="通知" width=${300} align="end">
     <div style="padding: 10px 10px 6px; font-size: 13px">
-      <div style="font-weight: 600; margin-bottom: 2px">Notifications</div>
-      <div style="color: var(--tx-3)">${state === 'granted' ? 'On. This browser tells you when a reply needs you or finishes in the background.'
-        : state === 'denied' ? 'Blocked in this browser. Allow them in the site settings to turn them on.'
-        : state === 'unsupported' ? 'This browser can’t show notifications.' : 'Get told when a reply needs your answer or finishes while you’re in another tab.'}</div>
+      <div style="font-weight: 600; margin-bottom: 2px">通知</div>
+      <div style="color: var(--tx-3)">${state === 'granted' ? '已开启。回复需要你处理或在后台完成时，这个浏览器会通知你。'
+        : state === 'denied' ? '已被此浏览器拦截。在网站设置里允许通知后即可开启。'
+        : state === 'unsupported' ? '这个浏览器无法显示通知。' : '当回复需要你回答，或你在其他标签页时回复完成，会通知你。'}</div>
     </div>
     <div style="display: flex; gap: 6px; padding: 4px 6px 6px">
-      ${state === 'default' && html`<button class="btn btn-p btn-sm" data-close="1" onClick=${ask}>Turn on notifications</button>`}
-      <button class="btn btn-g btn-sm" data-close="1" onClick=${() => navigate('#/settings/notifications')}>Settings</button>
+      ${state === 'default' && html`<button class="btn btn-p btn-sm" data-close="1" onClick=${ask}>开启通知</button>`}
+      <button class="btn btn-g btn-sm" data-close="1" onClick=${() => navigate('#/settings/notifications')}>设置</button>
     </div>
   <//>`;
 }
 
 function Inspector({ chat, live, tab }) {
   const isAgent = chat.kind === 'agent';
-  const tabs = isAgent ? [['context', 'Context'], ['files', 'Files'], ['permissions', 'Permissions'], ['trace', 'Trace']] : [['context', 'Context'], ['files', 'Files'], ['controls', 'Controls']];
+  const tabs = isAgent ? [['context', '上下文'], ['files', '文件'], ['permissions', '权限'], ['trace', '轨迹']] : [['context', '上下文'], ['files', '文件'], ['controls', '设置']];
   const current = tabs.some(([id]) => id === tab) ? tab : 'context';
   const close = () => store.set({ inspector: null });
-  return html`<aside class="inspector" aria-label="Context panel">
+  return html`<aside class="inspector" aria-label="上下文面板">
     <div class="insp-head">
       <div class="seg" role="tablist">${tabs.map(([id, label]) => html`<button key=${id} role="tab" aria-selected=${id === current}
         class=${id === current ? 'on' : ''} onClick=${() => store.set({ inspector: id })}>${label}</button>`)}</div>
       <span style="flex: 1"></span>
-      <button class="ib" aria-label="Close panel" onClick=${close}><${Icon} name="close" /></button>
+      <button class="ib" aria-label="关闭面板" onClick=${close}><${Icon} name="close" /></button>
     </div>
     <div class="insp-body">
       ${current === 'context' && (isAgent ? html`<${AgentContext} chat=${chat} live=${live} />` : html`<${ModelContext} chat=${chat} />`)}
@@ -195,35 +195,35 @@ function ModelContext({ chat }) {
   const files = messages.flatMap((m) => m.meta?.files || []);
   return html`
     <div>
-      <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px"><span style="font-size: 13px; font-weight: 500">Context sent</span>
-        <span style="font-size: 12.5px; color: var(--tx-3)"><span style="color: var(--tx)">${k(prompt || history)}</span> tokens${prompt ? '' : ' (estimate)'}</span></div>
+      <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px"><span style="font-size: 13px; font-weight: 500">已发送的上下文</span>
+        <span style="font-size: 12.5px; color: var(--tx-3)"><span style="color: var(--tx)">${k(prompt || history)}</span> tokens${prompt ? '' : '（估算）'}</span></div>
       <div class="ctx-bar">
         ${instructions && html`<div style="width: 6%; background: var(--ac)"></div>`}
         ${files.length > 0 && html`<div style="width: 10%; background: var(--warn)"></div>`}
         <div style="flex: 1; background: #3a8ee6"></div>
       </div>
       <div class="ctx-legend">
-        ${instructions && html`<span><span style="background: var(--ac)"></span>Instructions</span>`}
-        ${files.length > 0 && html`<span><span style="background: var(--warn)"></span>Files</span>`}
-        <span><span style="background: #3a8ee6"></span>History · ${k(sent)}</span>
+        ${instructions && html`<span><span style="background: var(--ac)"></span>指令</span>`}
+        ${files.length > 0 && html`<span><span style="background: var(--warn)"></span>文件</span>`}
+        <span><span style="background: #3a8ee6"></span>历史记录 · ${k(sent)}</span>
       </div>
     </div>
     <div class="hr"></div>
     <div style="display: flex; flex-direction: column; gap: 4px">
-      <span style="font-size: 13px; font-weight: 500; margin-bottom: 6px">Sent with each reply</span>
-      ${config?.system_prompt && html`<div class="ctx-item"><${Icon} name="library" style="color: var(--ac-tx)" /><span>Server instructions</span><span class="n">from .env</span></div>`}
-      ${project?.instructions && html`<div class="ctx-item"><${Icon} name="layers" style="color: var(--ac-tx)" /><span>${project.name} instructions</span><span class="n">project</span></div>`}
-      ${chat.config?.instructions && html`<div class="ctx-item"><${Icon} name="pencil" style="color: var(--ac-tx)" /><span>This chat’s instructions</span><span class="n">controls</span></div>`}
-      ${files.length > 0 && html`<div class="ctx-item"><${Icon} name="attach" style="color: var(--warn)" /><span>${files.length} attached file${files.length === 1 ? '' : 's'}</span><span class="n">${size(files.reduce((n, f) => n + f.size, 0))}</span></div>`}
-      <div class="ctx-item"><${Icon} name="chat" style="color: #3a8ee6" /><span>${messages.length} message${messages.length === 1 ? '' : 's'} in this chat</span><span class="n">≈ ${k(history)}</span></div>
+      <span style="font-size: 13px; font-weight: 500; margin-bottom: 6px">每次回复都会带上</span>
+      ${config?.system_prompt && html`<div class="ctx-item"><${Icon} name="library" style="color: var(--ac-tx)" /><span>服务器指令</span><span class="n">来自 .env</span></div>`}
+      ${project?.instructions && html`<div class="ctx-item"><${Icon} name="layers" style="color: var(--ac-tx)" /><span>${project.name} 的指令</span><span class="n">项目</span></div>`}
+      ${chat.config?.instructions && html`<div class="ctx-item"><${Icon} name="pencil" style="color: var(--ac-tx)" /><span>本对话的指令</span><span class="n">设置</span></div>`}
+      ${files.length > 0 && html`<div class="ctx-item"><${Icon} name="attach" style="color: var(--warn)" /><span>${files.length} 个附件</span><span class="n">${size(files.reduce((n, f) => n + f.size, 0))}</span></div>`}
+      <div class="ctx-item"><${Icon} name="chat" style="color: #3a8ee6" /><span>本对话共 ${messages.length} 条消息</span><span class="n">≈ ${k(history)}</span></div>
     </div>
     <div class="hr"></div>
     <div class="kv-list">
-      <div><span>Model</span><span>${info?.name || chat.target}</span></div>
-      <div><span>Provider</span><span>${info?.provider || chat.target.split('/')[0]}</span></div>
-      ${chat.config?.temperature != null && html`<div><span>Temperature</span><span>${chat.config.temperature}</span></div>`}
-      ${chat.config?.max_tokens && html`<div><span>Max reply</span><span>${chat.config.max_tokens} tokens</span></div>`}
-      ${last && html`<div><span>Last reply</span><span>${[last.meta.usage.completion_tokens != null && `${last.meta.usage.completion_tokens} tokens`, last.meta.seconds != null && secs(last.meta.seconds)].filter(Boolean).join(' · ')}</span></div>`}
+      <div><span>模型</span><span>${info?.name || chat.target}</span></div>
+      <div><span>服务商</span><span>${info?.provider || chat.target.split('/')[0]}</span></div>
+      ${chat.config?.temperature != null && html`<div><span>温度</span><span>${chat.config.temperature}</span></div>`}
+      ${chat.config?.max_tokens && html`<div><span>回复上限</span><span>${chat.config.max_tokens} tokens</span></div>`}
+      ${last && html`<div><span>上一条回复</span><span>${[last.meta.usage.completion_tokens != null && `${last.meta.usage.completion_tokens} tokens`, last.meta.seconds != null && secs(last.meta.seconds)].filter(Boolean).join(' · ')}</span></div>`}
     </div>`;
 }
 
@@ -237,33 +237,33 @@ function Controls({ chat }) {
   const timer = useRef(null);
   const save = (patch) => {
     clearTimeout(timer.current);
-    setState('Saving…');
+    setState('保存中…');
     timer.current = setTimeout(async () => {
       const next = { instructions, temperature, max_tokens: maxTokens, ...patch };
       const body = { ...(next.instructions ? { instructions: next.instructions } : {}), ...(next.temperature != null ? { temperature: next.temperature } : {}),
         ...(next.max_tokens ? { max_tokens: next.max_tokens } : {}) };
       const done = await updateChat(chat.id, { config: body });
-      setState(done ? 'Saved' : '');
+      setState(done ? '已保存' : '');
     }, 400);
   };
   const LENGTHS = [null, 256, 512, 1024, 2048, 4096, 8192, 16384, 32768];
   const lengthAt = Math.max(0, LENGTHS.indexOf(maxTokens));
   return html`
     <div style="display: flex; flex-direction: column; gap: 8px">
-      <div style="display: flex; align-items: baseline"><label for="ctl-ins" style="font-size: 13px; font-weight: 500; flex: 1">Instructions</label><span class="meta">${state}</span></div>
+      <div style="display: flex; align-items: baseline"><label for="ctl-ins" style="font-size: 13px; font-weight: 500; flex: 1">指令</label><span class="meta">${state}</span></div>
       <textarea id="ctl-ins" class="inp" rows="5" style="height: auto; padding: 8px 12px; resize: vertical; line-height: 1.5" value=${instructions}
-        placeholder="How this chat should answer, like “Be concise” or “Answer in Finnish”." onInput=${(e) => { setInstructions(e.target.value); save({ instructions: e.target.value }); }}></textarea>
-      <span class="meta">Sent first with every reply in this chat.</span>
+        placeholder="这个对话应该怎么回答，比如“简洁一点”或“用中文回答”。" onInput=${(e) => { setInstructions(e.target.value); save({ instructions: e.target.value }); }}></textarea>
+      <span class="meta">本对话的每次回复都会先带上这段指令。</span>
     </div>
     <div class="hr"></div>
     <div style="display: flex; flex-direction: column; gap: 14px">
-      <div style="display: flex; align-items: center"><span style="font-size: 13px; font-weight: 500; flex: 1">Parameters</span>
-        <button class="btn btn-g btn-sm" onClick=${() => { setTemperature(null); setMaxTokens(null); save({ temperature: null, max_tokens: null }); }}>Reset all</button></div>
-      <label class="range"><span>Temperature<span class="mono">${temperature == null ? 'Model default' : temperature.toFixed(1)}</span></span>
+      <div style="display: flex; align-items: center"><span style="font-size: 13px; font-weight: 500; flex: 1">参数</span>
+        <button class="btn btn-g btn-sm" onClick=${() => { setTemperature(null); setMaxTokens(null); save({ temperature: null, max_tokens: null }); }}>全部重置</button></div>
+      <label class="range"><span>温度<span class="mono">${temperature == null ? '模型默认' : temperature.toFixed(1)}</span></span>
         <input type="range" min="0" max="2" step="0.1" value=${temperature ?? 0.7} onInput=${(e) => { const v = +e.target.value; setTemperature(v); save({ temperature: v }); }} /></label>
-      <label class="range"><span>Max reply length<span class="mono">${maxTokens ? `${maxTokens.toLocaleString()} tokens` : 'Auto'}</span></span>
+      <label class="range"><span>回复长度上限<span class="mono">${maxTokens ? `${maxTokens.toLocaleString()} tokens` : '自动'}</span></span>
         <input type="range" min="0" max=${LENGTHS.length - 1} step="1" value=${lengthAt} onInput=${(e) => { const v = LENGTHS[+e.target.value]; setMaxTokens(v); save({ max_tokens: v }); }} /></label>
-      <p style="margin: 0; font-size: 12.5px; color: var(--tx-3)">Lower temperature is more predictable. Leave the length on Auto unless replies get cut off.</p>
+      <p style="margin: 0; font-size: 12.5px; color: var(--tx-3)">温度越低，回答越稳定。长度保持自动即可，除非回复总是被截断。</p>
     </div>`;
 }
 
@@ -278,14 +278,14 @@ function ChatFiles({ chat, live }) {
     ${isImage(mime) ? html`<img src=${href} alt="" style="width: 28px; height: 28px; object-fit: cover; border-radius: 6px" />` : html`<${Icon} name="file" style="color: var(--tx-3)" />`}
     <a href=${href} target="_blank" rel="noopener" style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--tx); text-decoration: none" title=${name}>${name}</a>
     ${meta && html`<span class="meta">${meta}</span>`}
-    <a class="ib" href=${download} download=${name} aria-label=${`Download ${name}`}><${Icon} name="download" size=${14} /></a></div>`;
+    <a class="ib" href=${download} download=${name} aria-label=${`下载 ${name}`}><${Icon} name="download" size=${14} /></a></div>`;
   return html`
-    <div style="font-size: 13px; color: var(--tx-3)">What you attached, and what ${chat.kind === 'agent' ? 'the agent sent or changed' : 'came back'} in this chat.</div>
-    ${!attached.length && !sent.length && !changed.length && html`<div class="pr" style="border-top: 0; color: var(--tx-3)">No files yet. Attach some with + or drop them on the message box.</div>`}
-    ${attached.length > 0 && html`<div><div class="cap">You attached</div>${attached.map((f) => html`<${Row} key=${f.id} name=${f.name} mime=${f.mime} meta=${size(f.size)} href=${fileUrl(f.id)} download=${fileUrl(f.id, true)} />`)}</div>`}
-    ${sent.length > 0 && html`<div><div class="cap">Sent back</div>${sent.map((f) => html`<${Row} key=${f.id} name=${f.name} mime=${f.mime} meta=${f.size != null ? size(f.size) : ''}
+    <div style="font-size: 13px; color: var(--tx-3)">你添加的附件，以及${chat.kind === 'agent' ? '智能体发回或改动的文件' : '回复中带回的文件'}，都在这里。</div>
+    ${!attached.length && !sent.length && !changed.length && html`<div class="pr" style="border-top: 0; color: var(--tx-3)">还没有文件。点 + 添加，或把文件拖到输入框上。</div>`}
+    ${attached.length > 0 && html`<div><div class="cap">你添加的</div>${attached.map((f) => html`<${Row} key=${f.id} name=${f.name} mime=${f.mime} meta=${size(f.size)} href=${fileUrl(f.id)} download=${fileUrl(f.id, true)} />`)}</div>`}
+    ${sent.length > 0 && html`<div><div class="cap">发回的文件</div>${sent.map((f) => html`<${Row} key=${f.id} name=${f.name} mime=${f.mime} meta=${f.size != null ? size(f.size) : ''}
       href=${f.path ? localUrl(chat, f.path) : f.url || fileUrl(f.id)} download=${f.path ? localUrl(chat, f.path, true) : f.url || fileUrl(f.id, true)} />`)}</div>`}
-    ${changed.length > 0 && html`<div><div class="cap">Changed in ${basename(chat.cwd)}</div>${changed.map((p) => html`<${Row} key=${p} name=${p.startsWith(`${chat.cwd}/`) ? p.slice(chat.cwd.length + 1) : p}
+    ${changed.length > 0 && html`<div><div class="cap">在 ${basename(chat.cwd)} 中改动的</div>${changed.map((p) => html`<${Row} key=${p} name=${p.startsWith(`${chat.cwd}/`) ? p.slice(chat.cwd.length + 1) : p}
       mime=${/\.(png|jpe?g|gif|webp|svg)$/i.test(p) ? 'image/png' : ''} href=${localUrl(chat, p)} download=${localUrl(chat, p, true)} />`)}</div>`}`;
 }
 
@@ -300,19 +300,19 @@ function AgentContext({ chat, live }) {
   const quotaStale = info?.agent?.quota != null ? !!info.agent.quotaStale
     : live?.quota != null ? false : !!chat.agent?.quotaStale;
   return html`<div class="kv-list">
-      <div><span>Agent</span><span>${info?.name || chat.target}</span></div>
-      <div><span>Command</span><span class="mono">${info?.agent?.command || '—'}</span></div>
-      <div><span>Folder</span><span class="mono" title=${chat.cwd}>${chat.cwd}</span></div>
-      ${options.filter((o) => o.category !== 'mode').map((o) => html`<div key=${o.id}><span>${o.name}</span><span>${o.type === 'boolean' ? (o.currentValue ? 'On' : 'Off') : (o.options || []).flatMap((x) => x.options || [x]).find((c) => c.value === o.currentValue)?.name || o.currentValue}</span></div>`)}
-      <div><span>Mode</span><span>${mode?.name || 'The agent’s default'}</span></div>
-      <div><span>Status</span><span>${live?.waiting ? 'Waiting for you' : live?.running ? 'Working' : chat.agent?.connected ? 'Connected' : 'Starts when you send'}</span></div>
-      <div><span>Session</span><span class="mono">${chat.session_id || 'not started'}</span></div>
+      <div><span>智能体</span><span>${info?.name || chat.target}</span></div>
+      <div><span>命令</span><span class="mono">${info?.agent?.command || '—'}</span></div>
+      <div><span>文件夹</span><span class="mono" title=${chat.cwd}>${chat.cwd}</span></div>
+      ${options.filter((o) => o.category !== 'mode').map((o) => html`<div key=${o.id}><span>${o.name}</span><span>${o.type === 'boolean' ? (o.currentValue ? '开' : '关') : (o.options || []).flatMap((x) => x.options || [x]).find((c) => c.value === o.currentValue)?.name || o.currentValue}</span></div>`)}
+      <div><span>模式</span><span>${mode?.name || '智能体默认'}</span></div>
+      <div><span>状态</span><span>${live?.waiting ? '等你回复' : live?.running ? '工作中' : chat.agent?.connected ? '已连接' : '发送后启动'}</span></div>
+      <div><span>会话</span><span class="mono">${chat.session_id || '未启动'}</span></div>
     </div>
     ${quota && html`<${QuotaDetails} quota=${quota} stale=${quotaStale} />`}
-    ${commands.length > 0 && html`<div class="hr"></div><div><div class="cap" style="margin-bottom: 6px">Commands · type / in the message box</div>
+    ${commands.length > 0 && html`<div class="hr"></div><div><div class="cap" style="margin-bottom: 6px">命令 · 在输入框输入 /</div>
       ${commands.map((c) => html`<div key=${c.name} class="pr"><span class="mono" style="color: var(--ac-tx)">/${c.name}</span><span style="flex: 1; color: var(--tx-3); font-size: 12.5px">${c.description}</span></div>`)}</div>`}
     <div class="hr"></div>
-    <p style="margin: 0; font-size: 12.5px; color: var(--tx-3)">The agent runs on this server with its own sign-in, tools and memory. It can read and write files only inside this folder, and asks before it acts.</p>`;
+    <p style="margin: 0; font-size: 12.5px; color: var(--tx-3)">智能体运行在这台服务器上，使用它自己的登录、工具和记忆。它只能读写这个文件夹里的文件，动手前会先征求同意。</p>`;
 }
 
 function allParts(chat, live) {
@@ -325,18 +325,18 @@ function Permissions({ chat, live }) {
   const waiting = parts.filter((p) => p.state === 'waiting');
   const answered = parts.filter((p) => p.state !== 'waiting').reverse();
   return html`
-    <div style="font-size: 13px; color: var(--tx-3)">What the agent asked to do in this chat, and what you said. The agent keeps its own “always allow” choices.</div>
-    ${waiting.length > 0 && html`<div style="font-size: 12px; font-weight: 500; color: var(--tx-3)">Waiting for approval</div>
+    <div style="font-size: 13px; color: var(--tx-3)">智能体在这个对话里请求过什么、你是怎么答复的。“始终允许”的选择由智能体自己保存。</div>
+    ${waiting.length > 0 && html`<div style="font-size: 12px; font-weight: 500; color: var(--tx-3)">等待批准</div>
       <div class="card" style="padding: 12px; display: flex; flex-direction: column; gap: 8px">
         ${waiting.map((p, i) => html`<div style="display: flex; align-items: center; gap: 8px; font-size: 13px"><${Icon} name=${p.kind === 'execute' ? 'terminal' : 'shield'} style="color: var(--warn)" />
-          <span class="mono" style="font-size: 12px; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">${p.input || p.title}</span>${i > 0 && html`<span style="font-size: 11.5px; color: var(--tx-3)">next</span>`}</div>`)}
+          <span class="mono" style="font-size: 12px; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">${p.input || p.title}</span>${i > 0 && html`<span style="font-size: 11.5px; color: var(--tx-3)">下一个</span>`}</div>`)}
       </div>`}
     <div>
-      ${answered.length === 0 && html`<div class="pr" style="border-top: 0; color: var(--tx-3)">Nothing asked yet.</div>`}
+      ${answered.length === 0 && html`<div class="pr" style="border-top: 0; color: var(--tx-3)">还没有请求过。</div>`}
       ${answered.map((p, i) => html`<div class="pr" key=${p.id} style=${i === 0 ? 'border-top: 0' : ''}>
         <${Icon} name=${p.kind === 'execute' ? 'terminal' : p.kind === 'edit' ? 'edit' : 'shield'} style="color: var(--tx-3)" />
         <span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap" title=${p.input}>${p.title}</span>
-        <span class=${cx('pill', p.answer_kind?.startsWith('allow') ? 'ok' : p.state === 'answered' ? 'bad' : '')}>${p.answer_name || (p.state === 'expired' ? 'No answer' : 'Cancelled')}</span>
+        <span class=${cx('pill', p.answer_kind?.startsWith('allow') ? 'ok' : p.state === 'answered' ? 'bad' : '')}>${p.answer_name || (p.state === 'expired' ? '未答复' : '已取消')}</span>
       </div>`)}
     </div>`;
 }
@@ -344,9 +344,9 @@ function Permissions({ chat, live }) {
 function Trace({ chat, live }) {
   const tools = allParts(chat, live).filter((p) => p.type === 'tool').reverse();
   return html`
-    <div style="font-size: 13px; color: var(--tx-3)">Every tool call the agent reported, newest first.</div>
+    <div style="font-size: 13px; color: var(--tx-3)">智能体报告的每次工具调用，最新在前。</div>
     <div>
-      ${tools.length === 0 && html`<div class="pr" style="border-top: 0; color: var(--tx-3)">No tool calls yet.</div>`}
+      ${tools.length === 0 && html`<div class="pr" style="border-top: 0; color: var(--tx-3)">还没有工具调用。</div>`}
       ${tools.map((p, i) => html`<div class="pr" key=${p.id + i} style=${i === 0 ? 'border-top: 0' : ''}>
         <span class=${cx('st', p.status === 'completed' ? 'ok' : p.status === 'failed' ? 'err' : p.status === 'in_progress' ? 'run' : 'wait')}>${p.status === 'completed' ? html`<${Icon} name="check" />` : p.status === 'failed' ? html`<${Icon} name="close" />` : ''}</span>
         <span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">${p.title}</span>

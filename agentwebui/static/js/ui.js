@@ -124,7 +124,7 @@ export function Confirm({ title, body, action, danger, onConfirm, onClose }) {
     </div>
     <div class="db" style="padding: 8px"></div>
     <div class="df">
-      <button class="btn btn-g" onClick=${onClose}>Cancel</button>
+      <button class="btn btn-g" onClick=${onClose}>取消</button>
       <button class=${cx('btn', danger ? 'btn-d' : 'btn-p')} data-autofocus onClick=${() => { onClose(); onConfirm(); }}>${action}</button>
     </div>
   <//>`;

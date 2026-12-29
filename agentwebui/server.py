@@ -210,22 +210,22 @@ async def embed(request: web.Request) -> web.Response:
     EMBED_SECRET, then open the app. Each link works once and for at most five minutes."""
     settings = request.app[SETTINGS]
     if not settings.embed_secret:
-        return _error(404, "this server has no EMBED_SECRET")
+        return _error(404, "此服务器未配置 EMBED_SECRET")
     text, _, signature = request.query.get("token", "").partition(".")
     expected = hmac.new(settings.embed_secret.encode(), text.encode(), hashlib.sha256).hexdigest()
     if not text or not hmac.compare_digest(signature, expected):
-        return _error(401, "this link is not valid")
+        return _error(401, "此链接无效")
     try:
         claims = json.loads(base64.urlsafe_b64decode(text + "=" * (-len(text) % 4)))
         expires, nonce = int(claims["exp"]), str(claims["nonce"])
     except (ValueError, KeyError, TypeError, binascii.Error):
-        return _error(401, "this link is not valid")
+        return _error(401, "此链接无效")
     now = time.time()
     used = request.app[EMBEDS]
     for old in [n for n, e in used.items() if e < now]:
         del used[old]
     if expires < now or expires > now + EMBED_MAX_AGE or nonce in used:
-        return _error(401, "this link has expired; open the chat again")
+        return _error(401, "此链接已过期，请重新打开对话")
     used[nonce] = expires
     response = web.Response(status=302, headers={"Location": "/", "Cache-Control": "no-store"})
     response.set_cookie(COOKIE, request.app[TOKEN], max_age=60 * 60 * 24 * 30, **_cookie_options(request))
@@ -261,16 +261,16 @@ async def guard(request: web.Request, handler):
     settings = request.app[SETTINGS]
     if not settings.password and not is_loopback(request.host.rsplit(":", 1)[0].strip("[]")):
         # Without a password only this machine may talk to us; this also refuses DNS-rebinding pages.
-        return _error(403, "this server only answers on localhost")
+        return _error(403, "此服务器仅接受本机（localhost）访问")
     if request.method not in ("GET", "HEAD"):
         origin = request.headers.get("Origin")
         if origin and origin.split("://", 1)[-1] != request.host:
-            return _error(403, "cross-site request refused")
+            return _error(403, "已拒绝跨站请求")
         if request.can_read_body and request.content_type != "application/json":
-            return _error(415, "send JSON")
+            return _error(415, "请发送 JSON")
     if settings.password and request.path not in OPEN_PATHS and not request.path.startswith("/assets/"):
         if not hmac.compare_digest(request.cookies.get(COOKIE, ""), request.app[TOKEN]):
-            return _error(401, "sign in first")
+            return _error(401, "请先登录")
     try:
         return await handler(request)
     except workspace.WorkspaceError as exc:
@@ -285,9 +285,9 @@ async def _body(request: web.Request) -> dict[str, Any]:
     try:
         body = await request.json()
     except ValueError:
-        raise web.HTTPBadRequest(text=json.dumps({"error": "invalid JSON"}), content_type="application/json")
+        raise web.HTTPBadRequest(text=json.dumps({"error": "JSON 无效"}), content_type="application/json")
     if not isinstance(body, dict):
-        raise web.HTTPBadRequest(text=json.dumps({"error": "expected an object"}), content_type="application/json")
+        raise web.HTTPBadRequest(text=json.dumps({"error": "请求体应为 JSON 对象"}), content_type="application/json")
     return body
 
 
@@ -299,7 +299,7 @@ def _chat_or_404(request: web.Request) -> dict[str, Any]:
     chat_id = request.match_info["id"]
     chat = _store(request.app, chat_id).get_chat(chat_id)
     if chat is None:
-        raise web.HTTPNotFound(text=json.dumps({"error": "no such chat"}), content_type="application/json")
+        raise web.HTTPNotFound(text=json.dumps({"error": "对话不存在"}), content_type="application/json")
     return chat
 
 
@@ -309,8 +309,9 @@ async def index(request: web.Request) -> web.Response:
     settings = request.app[SETTINGS]
     page = (STATIC / "index.html").read_text(encoding="utf-8")
     page = page.replace("<title>AgentWebUI</title>", f"<title>{_html(settings.brand_name)}</title>")
+    page = page.replace('<html lang="en" class="app">', '<html lang="zh-CN" class="app">')
     if settings.brand_logo:
-        page = page.replace('<html lang="en" class="app">', '<html lang="en" class="app" data-own-logo>')
+        page = page.replace('<html lang="zh-CN" class="app">', '<html lang="zh-CN" class="app" data-own-logo>')
     page = page.replace('"/assets/', f'"/assets/{request.app[ASSETS]}/')
     return web.Response(text=page, content_type="text/html", headers={"Cache-Control": "no-cache"})
 
@@ -366,7 +367,7 @@ async def login(request: web.Request) -> web.Response:
     ip, now = _client_ip(request), time.monotonic()
     recent = [t for t in tries.get(ip, []) if now - t < LOGIN_WINDOW]
     if len(recent) >= LOGIN_TRIES:
-        return _error(429, "too many wrong passwords; wait ten minutes")
+        return _error(429, "密码错误次数过多，请等待十分钟后再试")
     body = await _body(request)
     # Both are compared every time, so a wrong email takes as long as a wrong password.
     email_ok = hmac.compare_digest(str(body.get("email", "")).strip().lower().encode(), settings.login_email.encode())
@@ -375,7 +376,7 @@ async def login(request: web.Request) -> web.Response:
     if not (email_ok and password_ok):
         tries[ip] = [*recent, now]
         await asyncio.sleep(1)
-        return _error(401, "wrong email or password" if settings.login_email else "wrong password")
+        return _error(401, "邮箱或密码不正确" if settings.login_email else "密码不正确")
     tries.pop(ip, None)
     response = web.json_response({"signed_in": True})
     response.set_cookie(COOKIE, request.app[TOKEN], max_age=60 * 60 * 24 * 30, **_cookie_options(request))
@@ -437,7 +438,7 @@ async def agent_options(request: web.Request) -> web.Response:
     settings = request.app[SETTINGS]
     agent = settings.agent(request.match_info["id"])
     if agent is None:
-        return _error(404, "no such agent")
+        return _error(404, "智能体不存在")
     store = request.app[STORE]
     process = request.app[AGENTS].get(agent.id)
     assert process is not None
@@ -460,25 +461,25 @@ async def switch_agent_provider(request: web.Request) -> web.Response:
     settings = request.app[SETTINGS]
     agent = settings.agent(request.match_info["id"])
     if agent is None:
-        return _error(404, "no such agent")
+        return _error(404, "智能体不存在")
     if not agent.provider_command:
-        return _error(409, "this agent has no provider switcher configured")
+        return _error(409, "此智能体未配置服务商切换工具")
     body = await _body(request)
     provider_id = body.get("provider")
     if not isinstance(provider_id, str) or not provider_id.strip() or len(provider_id) > 80:
-        return _error(422, "provider must name one of the agent's providers")
+        return _error(422, "provider 必须是该智能体的服务商之一")
     provider_id = provider_id.strip()
     process = request.app[AGENTS].get(agent.id)
     assert process is not None
     async with process.lock:
         if process.busy:
-            return _error(409, "stop the running reply before switching provider")
+            return _error(409, "请先停止正在生成的回复，再切换服务商")
         try:
             before = await read_provider_state(agent)
         except ProviderSwitchError as exc:
             return _error(502, str(exc))
         if provider_id not in {option["id"] for option in before["providers"]}:
-            return _error(422, "unknown provider")
+            return _error(422, "未知的服务商")
         if provider_id != before["current"]:
             try:
                 await switch_provider(agent, provider_id)
@@ -497,7 +498,7 @@ async def agent_quota(request: web.Request) -> web.Response:
     settings = request.app[SETTINGS]
     agent = settings.agent(request.match_info["id"])
     if agent is None:
-        return _error(404, "no such agent")
+        return _error(404, "智能体不存在")
     process = request.app[AGENTS].get(agent.id)
     assert process is not None
     if request.query.get("refresh"):
@@ -542,24 +543,24 @@ async def create_chat(request: web.Request) -> web.Response:
     project_id = str(body.get("project_id") or "")
     project = store.get_project(project_id) if project_id else None
     if project_id and project is None:
-        return _error(422, "no such project")
+        return _error(422, "项目不存在")
     cwd, chat_config = "", {}
     if kind == "model":
         provider_id, _, model = target.partition("/")
         if settings.provider(provider_id) is None or not model:
-            return _error(422, f"unknown model {target!r}")
+            return _error(422, f"未知模型 {target!r}")
         chat_config = _model_params(body.get("config"))
     elif kind == "agent":
         agent = settings.agent(target)
         if agent is None:
-            return _error(422, f"unknown agent {target!r}")
+            return _error(422, f"未知智能体 {target!r}")
         chosen = None if settings.lock_folder else body.get("cwd") or (project and project["folder"])
         cwd = os.path.expanduser(str(chosen or agent.cwd))
         if not os.path.isdir(cwd):
-            return _error(422, f"{cwd} is not a folder")
+            return _error(422, f"{cwd} 不是文件夹")
         cwd = str(Path(cwd).resolve())
         if not settings.allowed(cwd):
-            return _error(403, f"{cwd} is outside the folders this server shares (FILES_ROOTS)")
+            return _error(403, f"{cwd} 不在此服务器共享的文件夹范围内（FILES_ROOTS）")
         raw = body.get("config")
         chat_config = {str(k): v for k, v in raw.items() if isinstance(v, (str, bool))} if isinstance(raw, dict) else {}
         if settings.lock_model:
@@ -567,7 +568,7 @@ async def create_chat(request: web.Request) -> web.Response:
         if agent.model and "model" not in chat_config:
             chat_config["model"] = agent.model
     else:
-        return _error(422, "target must be model:<provider>/<model> or agent:<id>")
+        return _error(422, "target 必须是 model:<provider>/<model> 或 agent:<id>")
     temporary = bool(body.get("temporary"))
     chat = (request.app[TEMP] if temporary else store).create_chat(
         kind, target, cwd, str(body.get("title") or "")[:200], chat_config, project_id, "t" if temporary else "")
@@ -621,21 +622,21 @@ async def update_chat(request: web.Request) -> web.Response:
     if "project_id" in body:
         project_id = str(body["project_id"] or "")
         if project_id and request.app[STORE].get_project(project_id) is None:
-            return _error(422, "no such project")
+            return _error(422, "项目不存在")
         fields["project_id"] = project_id
     if "config" in body:
         if chat["kind"] != "model":
-            return _error(422, "change an agent's options through /config")
+            return _error(422, "请通过 /config 修改智能体的选项")
         fields["config"] = _model_params(body["config"])
     if "target" in body:
         kind, _, target = str(body["target"]).partition(":")
         provider_id, _, model = target.partition("/")
         if chat["kind"] != "model" or kind != "model":
-            return _error(422, "only a model chat can switch to another model")
+            return _error(422, "只有模型对话才能切换到其他模型")
         if request.app[SETTINGS].provider(provider_id) is None or not model:
-            return _error(422, f"unknown model {target!r}")
+            return _error(422, f"未知模型 {target!r}")
         if chat["id"] in request.app[TURNS]:
-            return _error(409, "a reply is still running in this chat")
+            return _error(409, "此对话中仍有回复正在生成")
         fields["target"] = target
     store.update_chat(chat["id"], touch="title" in fields or "target" in fields, **fields)
     return web.json_response(_live(request.app, store.get_chat(chat["id"])))  # type: ignore[arg-type]
@@ -644,7 +645,7 @@ async def update_chat(request: web.Request) -> web.Response:
 async def delete_chat(request: web.Request) -> web.Response:
     chat = _chat_or_404(request)
     if chat["id"] in request.app[TURNS]:
-        return _error(409, "stop the reply first")
+        return _error(409, "请先停止回复")
     files = _store(request.app, chat["id"]).delete_chat(chat["id"])
     if chat["id"].startswith("t"):  # a temporary chat's files are listed in the main database
         files += request.app[STORE].delete_chat(chat["id"])
@@ -656,9 +657,9 @@ async def delete_chat(request: web.Request) -> web.Response:
 async def clone_chat(request: web.Request) -> web.Response:
     chat = _chat_or_404(request)
     if chat["id"].startswith("t"):
-        return _error(422, "a temporary chat can't be cloned")
+        return _error(422, "临时对话无法克隆")
     upto = (await _body(request)).get("upto") if request.can_read_body else None
-    title = f"{chat['title'] or 'New chat'} ({'branch' if upto else 'copy'})"[:200]
+    title = f"{chat['title'] or '新对话'}（{'分支' if upto else '副本'}）"[:200]
     copy = request.app[STORE].clone_chat(chat["id"], title, upto if isinstance(upto, int) else None)
     return web.json_response(_live(request.app, copy), status=201)  # type: ignore[arg-type]
 
@@ -681,18 +682,18 @@ async def send_message(request: web.Request) -> web.StreamResponse:
     text = str(body.get("text") or "").strip()
     files = _attachments(request.app, body.get("files"))
     if not text and not files:
-        return _error(422, "the message is empty")
+        return _error(422, "消息不能为空")
     turns = request.app[TURNS]
     if chat["id"] in turns:
-        return _error(409, "a reply is still running in this chat")
+        return _error(409, "此对话中仍有回复正在生成")
     store = _store(request.app, chat["id"])
     parent = None
     if body.get("edit") is not None:
         edited = store.get_message(chat["id"], int(body["edit"])) if str(body["edit"]).isdigit() else None
         if edited is None or edited["role"] != "user":
-            return _error(422, "that message can't be edited")
+            return _error(422, "该消息无法编辑")
         if chat["kind"] == "agent":
-            return _error(422, "an agent remembers the conversation, so its messages can't be edited")
+            return _error(422, "智能体会记住对话内容，因此其消息无法编辑")
         parent = edited["parent"]
     request.app[STORE].claim_files([f["id"] for f in files], chat["id"])
     user = store.add_message(chat["id"], "user", text, meta={"files": files} if files else None, parent=parent)
@@ -706,12 +707,12 @@ async def retry_reply(request: web.Request) -> web.StreamResponse:
     """Answer a message again. The new reply is another version beside the old one."""
     chat = _chat_or_404(request)
     if chat["id"] in request.app[TURNS]:
-        return _error(409, "a reply is still running in this chat")
+        return _error(409, "此对话中仍有回复正在生成")
     store = _store(request.app, chat["id"])
     thread = store.messages(chat["id"])
     last = next((m for m in reversed(thread) if m["role"] == "user"), None)
     if last is None:
-        return _error(422, "there is no message to answer")
+        return _error(422, "没有可回复的消息")
     store.update_chat(chat["id"], touch=False, leaf=last["id"])
     return await _stream(request, _start(request.app, chat, last, None))
 
@@ -719,11 +720,11 @@ async def retry_reply(request: web.Request) -> web.StreamResponse:
 async def show_version(request: web.Request) -> web.Response:
     chat = _chat_or_404(request)
     if chat["id"] in request.app[TURNS]:
-        return _error(409, "a reply is still running in this chat")
+        return _error(409, "此对话中仍有回复正在生成")
     store = _store(request.app, chat["id"])
     message = (await _body(request)).get("message")
     if not isinstance(message, int) or not store.show_version(chat["id"], message):
-        return _error(422, "no such message")
+        return _error(422, "消息不存在")
     return web.json_response({"messages": store.messages(chat["id"])})
 
 
@@ -742,7 +743,7 @@ async def set_mode(request: web.Request) -> web.Response:
     chat = _chat_or_404(request)
     process = request.app[AGENTS].get(chat["target"]) if chat["kind"] == "agent" else None
     if process is None:
-        return _error(422, "only an agent chat has modes")
+        return _error(422, "只有智能体对话才有模式")
     try:
         modes = await process.set_mode(chat["session_id"], str((await _body(request)).get("mode") or ""))
     except (AgentError, ValueError) as exc:
@@ -755,20 +756,20 @@ async def set_config(request: web.Request) -> web.Response:
     once when the agent runs this chat, else when the session opens."""
     chat = _chat_or_404(request)
     if chat["kind"] != "agent":
-        return _error(422, "only an agent chat has agent options")
+        return _error(422, "只有智能体对话才有智能体选项")
     if chat["id"] in request.app[TURNS]:
-        return _error(409, "change it after this reply")
+        return _error(409, "请在本轮回复结束后再修改")
     body = await _body(request)
     config_id, value = str(body.get("id") or ""), body.get("value")
     if not isinstance(value, (str, bool)):
-        return _error(422, "the value must be text or true/false")
+        return _error(422, "值必须是文本或 true/false")
     store = _store(request.app, chat["id"])
     process = request.app[AGENTS].get(chat["target"])
     session = process.sessions.get(chat["session_id"]) if process and process.running else None
     if request.app[SETTINGS].lock_model and _is_model_option(
             (session.config if session is not None else None) or request.app[STORE].agent_options(chat["target"]),
             config_id):
-        return _error(403, "this agent's model is set by the server")
+        return _error(403, "此智能体的模型由服务器设定")
     values = dict(chat["config"])
     if session is not None and session.config is not None:
         try:
@@ -782,11 +783,11 @@ async def set_config(request: web.Request) -> web.Response:
         cached = request.app[STORE].agent_options(chat["target"]) or []
         option = next((o for o in cached if o["id"] == config_id), None)
         if option is None:
-            return _error(422, f"no option {config_id!r}")
+            return _error(422, f"选项 {config_id!r} 不存在")
         if option["type"] == "boolean" and not isinstance(value, bool):
-            return _error(422, f"{option['name']} is on or off")
+            return _error(422, f"{option['name']} 只能开启或关闭")
         if option["type"] == "select" and str(value) not in {c["value"] for c in choices_of(option)}:
-            return _error(422, f"{option['name']} has no choice {value!r}")
+            return _error(422, f"{option['name']} 没有选项值 {value!r}")
         values.pop(option.get("category") or "\0", None)
         values[config_id] = value
         options = _overlay(cached, values) or []
@@ -837,7 +838,7 @@ async def answer_permission(request: web.Request) -> web.Response:
     turn = request.app[TURNS].get(chat["id"])
     option = (await _body(request)).get("option")
     if turn is None or not turn.answer(request.match_info["question"], str(option) if option else None):
-        return _error(404, "that question is no longer open")
+        return _error(404, "该问题已关闭")
     return web.Response(status=204)
 
 
@@ -847,7 +848,7 @@ def _blob(app: web.Application, file_id: str) -> Path:
 
 
 def _save_blob(app: web.Application, chat_id: str, name: str, mime: str, data: bytes, origin: str) -> dict[str, Any]:
-    file = app[STORE].add_file(chat_id, Path(name).name[:200] or "file", mime[:100], len(data), origin)
+    file = app[STORE].add_file(chat_id, Path(name).name[:200] or "文件", mime[:100], len(data), origin)
     path = _blob(app, file["id"])
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(data)
@@ -858,11 +859,11 @@ def _decode(body: dict[str, Any], limit_mb: int) -> bytes:
     try:
         data = base64.b64decode(str(body.get("data") or ""), validate=True)
     except (binascii.Error, ValueError):
-        raise web.HTTPUnprocessableEntity(text=json.dumps({"error": "data must be base64"}),
+        raise web.HTTPUnprocessableEntity(text=json.dumps({"error": "data 必须是 base64 编码"}),
                                           content_type="application/json") from None
     if len(data) > limit_mb * 1024 * 1024:
         raise web.HTTPRequestEntityTooLarge(max_size=limit_mb * 1024 * 1024, actual_size=len(data),
-                                            text=json.dumps({"error": f"files can be up to {limit_mb} MB"}),
+                                            text=json.dumps({"error": f"文件大小不能超过 {limit_mb} MB"}),
                                             content_type="application/json")
     return data
 
@@ -875,14 +876,14 @@ async def upload_file(request: web.Request) -> web.Response:
     if body.get("path"):
         source = workspace.resolve(settings, str(body["path"]))
         if not source.is_file():
-            return _error(404, "no such file")
+            return _error(404, "文件不存在")
         if source.stat().st_size > settings.upload_mb * 1024 * 1024:
-            return _error(413, f"files can be up to {settings.upload_mb} MB")
+            return _error(413, f"文件大小不能超过 {settings.upload_mb} MB")
         body = {"name": source.name, "type": body.get("type"), "data": ""}
         data = source.read_bytes()
     else:
         data = _decode(body, settings.upload_mb)
-    name = str(body.get("name") or "file")
+    name = str(body.get("name") or "文件")
     mime = str(body.get("type") or mimetypes.guess_type(name)[0] or "application/octet-stream")
     file = _save_blob(request.app, "", name, mime, data, "upload")
     return web.json_response({k: file[k] for k in ("id", "name", "mime", "size")}, status=201)
@@ -902,7 +903,7 @@ async def get_file(request: web.Request) -> web.StreamResponse:
     file = request.app[STORE].get_file(request.match_info["id"])
     path = _blob(request.app, request.match_info["id"]) if file else None
     if file is None or path is None or not path.is_file():
-        return _error(404, "no such file")
+        return _error(404, "文件不存在")
     return _send_file(path, file["name"], file["mime"], bool(request.query.get("download")))
 
 
@@ -911,14 +912,14 @@ async def chat_local_file(request: web.Request) -> web.StreamResponse:
     chat = _chat_or_404(request)
     raw = request.query.get("path", "")
     if not raw:
-        return _error(422, "a path is required")
+        return _error(422, "必须提供 path")
     base = Path(chat["cwd"] or request.app[SETTINGS].workspace)
     path = (base / os.path.expanduser(raw)).resolve()
     inside = chat["cwd"] and (path == Path(chat["cwd"]) or Path(chat["cwd"]) in path.parents)
     if not inside and not request.app[SETTINGS].allowed(str(path)):
-        return _error(403, "that file is outside this chat's folder")
+        return _error(403, "该文件不在此对话的文件夹内")
     if not path.is_file():
-        return _error(404, "no such file")
+        return _error(404, "文件不存在")
     return _send_file(path, path.name, mimetypes.guess_type(path.name)[0] or "application/octet-stream",
                       bool(request.query.get("download")))
 
@@ -933,22 +934,22 @@ async def save_project(request: web.Request) -> web.Response:
     store = request.app[STORE]
     project_id = request.match_info.get("id")
     if project_id and store.get_project(project_id) is None:
-        return _error(404, "no such project")
+        return _error(404, "项目不存在")
     body = await _body(request)
     fields: dict[str, Any] = {}
     if "name" in body or not project_id:
         name = str(body.get("name") or "").strip()[:80]
         if not name:
-            return _error(422, "give the project a name")
+            return _error(422, "请为项目填写名称")
         fields["name"] = name
     if "folder" in body:
         folder = str(body.get("folder") or "").strip()
         if folder:
             folder = str(Path(os.path.expanduser(folder)).resolve())
             if not os.path.isdir(folder):
-                return _error(422, f"{folder} is not a folder")
+                return _error(422, f"{folder} 不是文件夹")
             if not settings.allowed(folder):
-                return _error(403, f"{folder} is outside the folders this server shares (FILES_ROOTS)")
+                return _error(403, f"{folder} 不在此服务器共享的文件夹范围内（FILES_ROOTS）")
         fields["folder"] = folder
     if "target" in body:
         fields["target"] = str(body.get("target") or "")[:200]
@@ -962,7 +963,7 @@ async def save_project(request: web.Request) -> web.Response:
 
 async def delete_project(request: web.Request) -> web.Response:
     if not request.app[STORE].delete_project(request.match_info["id"]):
-        return _error(404, "no such project")
+        return _error(404, "项目不存在")
     return web.Response(status=204)
 
 
@@ -986,7 +987,7 @@ async def fs_read(request: web.Request) -> web.Response:
 async def fs_raw(request: web.Request) -> web.StreamResponse:
     path = workspace.resolve(request.app[SETTINGS], _q(request))
     if not path.is_file():
-        return _error(404, "no such file")
+        return _error(404, "文件不存在")
     return _send_file(path, path.name, mimetypes.guess_type(path.name)[0] or "application/octet-stream",
                       bool(request.query.get("download")))
 
@@ -1027,7 +1028,7 @@ async def fs_find(request: web.Request) -> web.Response:
 async def fs_grep(request: web.Request) -> web.Response:
     query = _q(request, "q")[:200]
     if not query:
-        return _error(422, "type something to search for")
+        return _error(422, "请输入要搜索的内容")
     return web.json_response(await asyncio.to_thread(
         workspace.grep, request.app[SETTINGS], _q(request), query, bool(request.query.get("regex")),
         bool(request.query.get("case")), _q(request, "include")[:200]))
@@ -1170,7 +1171,7 @@ async def _apply_config(process: AgentProcess, session_id: str, session: Session
             current = session.option(option["id"]) or option
             name = next((c["name"] for c in choices_of(current) if c["value"] == current["currentValue"]),
                         str(current["currentValue"]))
-            turn.emit("notice", text=f"{wanted[key]} isn’t available any more; using {name}.")
+            turn.emit("notice", text=f"{wanted[key]} 已不可用，现改用 {name}。")
             changed.pop(key, None)
             changed[option["id"]] = current["currentValue"]
     if changed != wanted:
@@ -1210,13 +1211,13 @@ async def _run(app: web.Application, chat: dict[str, Any], message: dict[str, An
         else:
             process = app[AGENTS].get(chat["target"])
             if process is None:
-                raise AgentError(f"the agent {chat['target']!r} is no longer in .env")
+                raise AgentError(f"智能体 {chat['target']!r} 已不在 .env 中")
             session_id, session, lost = await process.open(chat["cwd"], chat["session_id"])
             if session_id != chat["session_id"]:
                 store.update_chat(chat["id"], touch=False, session_id=session_id)
                 chat["session_id"] = session_id
             if lost:
-                turn.emit("notice", text=f"{process.spec.name} restarted and does not remember the earlier messages.")
+                turn.emit("notice", text=f"{process.spec.name} 已重启，不再记得之前的消息。")
             await _apply_config(process, session_id, session, chat, store, turn)
             if process.quota is not None:
                 turn.emit("quota", quota=process.quota)
@@ -1241,7 +1242,7 @@ async def _run(app: web.Application, chat: dict[str, Any], message: dict[str, An
         turn.emit("error", message=str(exc))
     except Exception as exc:
         log.exception("reply in chat %s failed", chat["id"])
-        meta["error"] = f"unexpected error: {type(exc).__name__}"
+        meta["error"] = f"出现意外错误：{type(exc).__name__}"
         turn.emit("error", message=meta["error"])
     finally:
         if turn.cancelled:
@@ -1261,8 +1262,8 @@ def _notify(app: web.Application, chat: dict[str, Any], what: str) -> None:
     url = app[SETTINGS].notify_webhook
     if not url:
         return
-    title = (_store(app, chat["id"]).get_chat(chat["id"]) or chat)["title"] or "A chat"
-    said = {"failed": "failed", "waiting": "is waiting for your answer"}.get(what, "has a reply")
+    title = (_store(app, chat["id"]).get_chat(chat["id"]) or chat)["title"] or "一个对话"
+    said = {"failed": "失败了", "waiting": "正在等你回复"}.get(what, "有新回复")
     text = f"{app[SETTINGS].brand_name}: “{title}” {said}."
 
     async def post() -> None:

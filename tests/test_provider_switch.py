@@ -69,7 +69,7 @@ async def test_an_agent_without_a_provider_switcher_has_no_provider_state(settin
     assert body["agents"][0]["provider"] is None
     response = await client.post("/api/agents/fake/provider", json={"provider": "two"})
     assert response.status == 409
-    assert (await response.json())["error"] == "this agent has no provider switcher configured"
+    assert (await response.json())["error"] == "此智能体未配置服务商切换工具"
 
 
 async def test_switching_provider_restarts_the_agent_and_clears_cached_options(tmp_path, settings_for, client_for):
@@ -102,7 +102,7 @@ async def test_switch_provider_rejects_an_unknown_choice(tmp_path, settings_for,
     client = await client_for(settings)
     response = await client.post("/api/agents/fake/provider", json={"provider": "three"})
     assert response.status == 422
-    assert (await response.json())["error"] == "unknown provider"
+    assert (await response.json())["error"] == "未知的服务商"
     assert "switches" not in json.loads(state_path.read_text(encoding="utf-8"))
 
 
@@ -141,7 +141,7 @@ async def test_a_provider_cannot_change_during_a_running_reply(tmp_path, setting
         if line.startswith(b"data: ") and json.loads(line[6:])["type"] == "delta":
             switched = await client.post("/api/agents/fake/provider", json={"provider": "two"})
             assert switched.status == 409
-            assert "stop the running reply" in (await switched.json())["error"]
+            assert "停止正在生成的回复" in (await switched.json())["error"]
             refused = True
             await client.post(f"/api/chats/{chat['id']}/cancel")
     assert refused

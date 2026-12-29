@@ -30,10 +30,10 @@ class WorkspaceError(Exception):
 def resolve(settings: Settings, path: str) -> Path:
     """The real path for `path`, refused when it leaves every root."""
     if not path:
-        raise WorkspaceError(422, "a path is required")
+        raise WorkspaceError(422, "需要提供路径")
     resolved = Path(os.path.expanduser(path)).resolve()
     if not settings.allowed(str(resolved)):
-        raise WorkspaceError(403, f"{path} is outside the folders this server shares (FILES_ROOTS)")
+        raise WorkspaceError(403, f"{path} 不在本服务器共享的文件夹范围内（FILES_ROOTS）")
     return resolved
 
 
@@ -53,11 +53,11 @@ def _entry(path: Path) -> dict[str, Any]:
 def list_dir(settings: Settings, path: str, hidden: bool = False) -> dict[str, Any]:
     folder = resolve(settings, path)
     if not folder.is_dir():
-        raise WorkspaceError(404, f"{path} is not a folder")
+        raise WorkspaceError(404, f"{path} 不是文件夹")
     try:
         children = [child for child in folder.iterdir() if hidden or not child.name.startswith(".")]
     except PermissionError:
-        raise WorkspaceError(403, f"this server may not read {path}") from None
+        raise WorkspaceError(403, f"本服务器无权读取 {path}") from None
     entries = sorted((_entry(child) for child in children), key=lambda e: (not e["dir"], e["name"].lower()))
     parent = str(folder.parent) if settings.allowed(str(folder.parent)) and folder.parent != folder else None
     return {"path": str(folder), "name": folder.name, "parent": parent, "entries": entries}
@@ -66,7 +66,7 @@ def list_dir(settings: Settings, path: str, hidden: bool = False) -> dict[str, A
 def read_file(settings: Settings, path: str) -> dict[str, Any]:
     file = resolve(settings, path)
     if not file.is_file():
-        raise WorkspaceError(404, f"{path} is not a file")
+        raise WorkspaceError(404, f"{path} 不是文件")
     info = _entry(file)
     mime = mimetypes.guess_type(file.name)[0] or "application/octet-stream"
     info["mime"] = mime
@@ -84,11 +84,11 @@ def read_file(settings: Settings, path: str) -> dict[str, Any]:
 def write_file(settings: Settings, path: str, content: str, create: bool = False) -> dict[str, Any]:
     file = resolve(settings, path)
     if file.is_dir():
-        raise WorkspaceError(409, f"{path} is a folder")
+        raise WorkspaceError(409, f"{path} 是文件夹")
     if create and file.exists():
-        raise WorkspaceError(409, f"{file.name} already exists")
+        raise WorkspaceError(409, f"{file.name} 已存在")
     if not file.parent.is_dir():
-        raise WorkspaceError(404, f"the folder {file.parent} doesn't exist")
+        raise WorkspaceError(404, f"文件夹 {file.parent} 不存在")
     file.write_text(content, encoding="utf-8")
     return _entry(file)
 
@@ -97,7 +97,7 @@ def write_bytes(settings: Settings, folder: str, name: str, data: bytes) -> dict
     target_dir = resolve(settings, folder)
     clean = Path(name).name
     if not target_dir.is_dir() or not clean or clean in (".", ".."):
-        raise WorkspaceError(422, "choose a folder and a file name")
+        raise WorkspaceError(422, "请选择文件夹并填写文件名")
     target = resolve(settings, str(target_dir / clean))
     stem, suffix, n = target.stem, target.suffix, 1
     while target.exists():  # never overwrite on upload
@@ -110,7 +110,7 @@ def write_bytes(settings: Settings, folder: str, name: str, data: bytes) -> dict
 def make_dir(settings: Settings, path: str) -> dict[str, Any]:
     folder = resolve(settings, path)
     if folder.exists():
-        raise WorkspaceError(409, f"{folder.name} already exists")
+        raise WorkspaceError(409, f"{folder.name} 已存在")
     folder.mkdir(parents=True)
     return _entry(folder)
 
@@ -118,11 +118,11 @@ def make_dir(settings: Settings, path: str) -> dict[str, Any]:
 def rename(settings: Settings, path: str, new_path: str) -> dict[str, Any]:
     source, target = resolve(settings, path), resolve(settings, new_path)
     if not source.exists():
-        raise WorkspaceError(404, f"{path} doesn't exist")
+        raise WorkspaceError(404, f"{path} 不存在")
     if target.exists():
-        raise WorkspaceError(409, f"{target.name} already exists")
+        raise WorkspaceError(409, f"{target.name} 已存在")
     if any(source == Path(root).resolve() for root in settings.roots):
-        raise WorkspaceError(403, "a shared folder itself can't be moved")
+        raise WorkspaceError(403, "共享文件夹本身不能移动")
     source.rename(target)
     return _entry(target)
 
@@ -130,13 +130,13 @@ def rename(settings: Settings, path: str, new_path: str) -> dict[str, Any]:
 def delete(settings: Settings, path: str) -> None:
     target = resolve(settings, path)
     if any(target == Path(root).resolve() for root in settings.roots):
-        raise WorkspaceError(403, "a shared folder itself can't be deleted")
+        raise WorkspaceError(403, "共享文件夹本身不能删除")
     if target.is_dir() and not target.is_symlink():
         shutil.rmtree(target)
     elif target.exists() or target.is_symlink():
         target.unlink()
     else:
-        raise WorkspaceError(404, f"{path} doesn't exist")
+        raise WorkspaceError(404, f"{path} 不存在")
 
 
 def _walk(folder: Path):
@@ -187,7 +187,7 @@ def grep(settings: Settings, path: str, query: str, regex: bool = False, case: b
     try:
         pattern = re.compile(query if regex else re.escape(query), 0 if case else re.IGNORECASE)
     except re.error as exc:
-        raise WorkspaceError(422, f"not a valid pattern: {exc}") from None
+        raise WorkspaceError(422, f"匹配模式无效：{exc}") from None
     files: list[dict[str, Any]] = []
     total = 0
     for file in _walk(folder):
@@ -223,12 +223,12 @@ async def git(cwd: Path, *args: str, timeout: float = GIT_TIMEOUT) -> tuple[int,
         proc = await asyncio.create_subprocess_exec("git", *args, cwd=str(cwd), env=env, stdin=asyncio.subprocess.DEVNULL,
                                                     stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
     except FileNotFoundError:
-        raise WorkspaceError(501, "git is not installed on this server") from None
+        raise WorkspaceError(501, "本服务器未安装 git") from None
     try:
         out, err = await asyncio.wait_for(proc.communicate(), timeout)
     except TimeoutError:
         proc.kill()
-        raise WorkspaceError(504, f"git {args[0]} took longer than {int(timeout)} s") from None
+        raise WorkspaceError(504, f"git {args[0]} 执行超过 {int(timeout)} 秒") from None
     return proc.returncode or 0, out.decode("utf-8", "replace"), err.decode("utf-8", "replace")
 
 
@@ -236,7 +236,7 @@ async def _must(cwd: Path, *args: str, timeout: float = GIT_TIMEOUT) -> str:
     code, out, err = await git(cwd, *args, timeout=timeout)
     if code != 0:
         message = (err or out).strip().splitlines()
-        raise WorkspaceError(409, f"git {args[0]}: {message[-1] if message else 'failed'}")
+        raise WorkspaceError(409, f"git {args[0]}: {message[-1] if message else '失败'}")
     return out
 
 
@@ -298,7 +298,7 @@ async def diff(settings: Settings, path: str, file: str = "") -> dict[str, Any]:
     """The old (HEAD) and new (on disk) text of each changed file, or of one; the page draws the line diff."""
     info = await status(settings, path)
     if not info["repo"]:
-        raise WorkspaceError(422, "this folder is not a Git repository")
+        raise WorkspaceError(422, "这个文件夹不是 Git 仓库")
     root = Path(info["root"])
     wanted = str(resolve(settings, file)) if file else None
     files = []
@@ -324,9 +324,9 @@ async def _has_head(root: Path) -> bool:
 async def commit(settings: Settings, path: str, message: str, files: list[str] | None = None) -> dict[str, Any]:
     root = await repo_root(settings, path)
     if root is None:
-        raise WorkspaceError(422, "this folder is not a Git repository")
+        raise WorkspaceError(422, "这个文件夹不是 Git 仓库")
     if not message.strip():
-        raise WorkspaceError(422, "write a commit message")
+        raise WorkspaceError(422, "请填写提交说明")
     if files:
         targets = [str(resolve(settings, f)) for f in files]
         await _must(root, "add", "-A", "--", *targets)
@@ -340,7 +340,7 @@ async def commit(settings: Settings, path: str, message: str, files: list[str] |
 async def branches(settings: Settings, path: str) -> dict[str, Any]:
     root = await repo_root(settings, path)
     if root is None:
-        raise WorkspaceError(422, "this folder is not a Git repository")
+        raise WorkspaceError(422, "这个文件夹不是 Git 仓库")
     out = await _must(root, "branch", "--all", "--format=%(refname:short)%09%(HEAD)")
     names = []
     current = ""
@@ -357,9 +357,9 @@ async def branches(settings: Settings, path: str) -> dict[str, Any]:
 async def switch(settings: Settings, path: str, branch: str, create: bool = False) -> dict[str, Any]:
     root = await repo_root(settings, path)
     if root is None:
-        raise WorkspaceError(422, "this folder is not a Git repository")
+        raise WorkspaceError(422, "这个文件夹不是 Git 仓库")
     if not re.fullmatch(r"[\w./-]+", branch) or branch.startswith("-"):
-        raise WorkspaceError(422, "not a valid branch name")
+        raise WorkspaceError(422, "分支名无效")
     await _must(root, "switch", *(["-c"] if create else []), branch)
     return await status(settings, str(root))
 
@@ -368,7 +368,7 @@ async def sync(settings: Settings, path: str, action: str) -> dict[str, Any]:
     """Push or pull with the server's own Git sign-in; pull only fast-forwards, so it never makes a merge."""
     root = await repo_root(settings, path)
     if root is None:
-        raise WorkspaceError(422, "this folder is not a Git repository")
+        raise WorkspaceError(422, "这个文件夹不是 Git 仓库")
     if action == "push":
         info = await status(settings, str(root))
         args = ["push"] if info["upstream"] else ["push", "-u", "origin", info["branch"]]
@@ -378,7 +378,7 @@ async def sync(settings: Settings, path: str, action: str) -> dict[str, Any]:
     elif action == "fetch":
         await _must(root, "fetch", "--prune")
     else:
-        raise WorkspaceError(422, "push, pull or fetch")
+        raise WorkspaceError(422, "请选择 push、pull 或 fetch")
     return await status(settings, str(root))
 
 
@@ -404,10 +404,10 @@ async def clone(settings: Settings, url: str, into: str) -> dict[str, Any]:
     """Clone a repository into a new folder inside a root."""
     parent = resolve(settings, into)
     if not re.match(r"^(https://|git@|ssh://)[\w.@:/~+-]+$", url):
-        raise WorkspaceError(422, "use an https:// or git@ address")
+        raise WorkspaceError(422, "请使用 https:// 或 git@ 地址")
     name = re.sub(r"\.git$", "", url.rstrip("/").rsplit("/", 1)[-1].rsplit(":", 1)[-1]) or "repository"
     target = parent / name
     if target.exists():
-        raise WorkspaceError(409, f"{name} already exists in {parent.name}")
+        raise WorkspaceError(409, f"{parent.name} 里已存在 {name}")
     await _must(parent, "clone", "--", url, str(target), timeout=600)
     return _entry(target)

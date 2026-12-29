@@ -15,9 +15,9 @@ export function TargetButton({ value, onClick, big }) {
   const info = describeTarget(value);
   const mark = targetLogo(value, store.get().config);
   const gradient = !info ? 'var(--bg-active)' : info.kind === 'agent' ? AGENT_GRADIENT : providerGradient(info.model?.provider, info.model?.local);
-  return html`<button class="target-btn" style=${big ? 'height: 32px' : ''} onClick=${onClick} aria-haspopup="dialog" title="Switch model">
+  return html`<button class="target-btn" style=${big ? 'height: 32px' : ''} onClick=${onClick} aria-haspopup="dialog" title="切换模型">
     ${mark ? html`<${Logo} name=${mark} size=${16} />` : html`<span class="tdot" style=${`background: ${gradient}`}></span>`}
-    <span class="tname">${info ? info.name : 'Choose a model'}</span>
+    <span class="tname">${info ? info.name : '选择模型'}</span>
     <${Icon} name="chevron-down" size=${14} style="color: var(--tx-3)" />
   </button>`;
 }
@@ -119,12 +119,12 @@ export function Composer({ chat, target, onTarget, cwd, onCwd, agentConfig, onAg
     setDragging(false);
     if (e.dataTransfer?.files?.length) attachFiles([...e.dataTransfer.files]);
   };
-  const name = info?.name || 'the model';
-  const placeholder = dictation.listening ? 'Listening…'
-    : big ? (temporary ? 'Ask anything. This chat won’t be saved.' : 'How can I help?')
-    : waiting ? 'Answer above, or reply in your own words…'
-    : running && isAgent ? 'Add to the task or redirect…'
-    : `Reply to ${name}…`;
+  const name = info?.name || '模型';
+  const placeholder = dictation.listening ? '正在聆听…'
+    : big ? (temporary ? '随便问，这个对话不会保存。' : '有什么可以帮你？')
+    : waiting ? '在上方作答，或直接用自己的话回复…'
+    : running && isAgent ? '补充任务，或调整方向…'
+    : `回复 ${name}…`;
   const pickTarget = () => openPicker({ value: target, onPick: onTarget, chat, tab: chat && isAgent ? 'agents' : undefined });
   const roots = config?.roots || [];
   const currentProject = projects.find((p) => p.id === (chat ? chat.project_id : project));
@@ -133,47 +133,47 @@ export function Composer({ chat, target, onTarget, cwd, onCwd, agentConfig, onAg
   return html`<div class=${cx('composer', big && 'big', dragging && 'dragging')}
     onDragOver=${(e) => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { e.preventDefault(); setDragging(true); } }}
     onDragLeave=${(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setDragging(false); }} onDrop=${onDrop}>
-    ${dragging && html`<div class="drop-hint"><${Icon} name="upload" size=${20} /><b>Drop files to attach</b><span>Up to ${config?.upload_mb || 25} MB each · images, PDFs, text and code</span></div>`}
+    ${dragging && html`<div class="drop-hint"><${Icon} name="upload" size=${20} /><b>松开即可添加文件</b><span>每个最大 ${config?.upload_mb || 25} MB · 图片、PDF、文本和代码</span></div>`}
     ${isAgent && html`<${AgentBar} chat=${chat} info=${info} cwd=${cwd} onCwd=${onCwd} live=${live} onPick=${pickTarget} draft=${agentConfig} onDraft=${onAgentConfig} />`}
     ${(files.length > 0 || busy.length > 0) && html`<div style="padding: 10px 12px 0"><${Attachments} files=${files} busy=${busy} onRemove=${(id) => setFiles(files.filter((f) => f.id !== id))} /></div>`}
-    ${slash.length > 0 && html`<div class="slash" role="listbox" aria-label="Commands">${slash.map((c, i) => html`<button key=${c.name} role="option" aria-selected=${i === hotCommand}
+    ${slash.length > 0 && html`<div class="slash" role="listbox" aria-label="命令">${slash.map((c, i) => html`<button key=${c.name} role="option" aria-selected=${i === hotCommand}
       class=${cx('mi', i === hotCommand && 'hot')} onMouseEnter=${() => setHotCommand(i)} onClick=${() => { setText(`/${c.name} `); area.current?.focus(); }}>
       <span class="mono" style="color: var(--ac-tx)">/${c.name}</span><span style="flex: 1; color: var(--tx-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap">${c.description}</span>
       ${c.hint && html`<span class="k">${c.hint}</span>`}</button>`)}</div>`}
-    <label for="composer" class="sr">Message</label>
+    <label for="composer" class="sr">消息</label>
     <textarea id="composer" ref=${area} rows=${big ? 3 : 2} class="bare" placeholder=${placeholder} value=${text}
       onInput=${(e) => setText(e.target.value)} onKeyDown=${onKey} onPaste=${onPaste}></textarea>
     ${dictation.interim && html`<div class="interim">${dictation.interim}</div>`}
     <div class="composer-bar">
-      <button class=${cx('ib attach', plus.open && 'on')} ref=${plus.ref} aria-label="Add files and more" title="Add files and more" aria-haspopup="menu" aria-expanded=${plus.open} onClick=${plus.toggle}><${Icon} name="plus" /></button>
+      <button class=${cx('ib attach', plus.open && 'on')} ref=${plus.ref} aria-label="添加文件等" title="添加文件等" aria-haspopup="menu" aria-expanded=${plus.open} onClick=${plus.toggle}><${Icon} name="plus" /></button>
       <input type="file" multiple hidden ref=${picker} onChange=${(e) => { attachFiles([...e.target.files]); e.target.value = ''; }} />
       <input type="file" accept="image/*" capture="environment" multiple hidden ref=${photos} onChange=${(e) => { attachFiles([...e.target.files]); e.target.value = ''; }} />
       ${big && !temporary && html`<button class=${cx('chip', currentProject && 'on')} ref=${projectMenu.ref} aria-haspopup="menu" onClick=${projectMenu.toggle}>
-        <${Icon} name="layers" size=${14} />${currentProject ? currentProject.name : 'No project'}</button>`}
-      ${temporary && html`<span class="chip on" title="Not saved; gone when you leave"><${Icon} name="temporary" size=${14} />Temporary</span>`}
+        <${Icon} name="layers" size=${14} />${currentProject ? currentProject.name : '无项目'}</button>`}
+      ${temporary && html`<span class="chip on" title="不会保存，离开后消失"><${Icon} name="temporary" size=${14} />临时</span>`}
       <span style="flex: 1"></span>
       ${!isAgent && html`<${TargetButton} value=${target} big=${big} onClick=${pickTarget} />`}
-      ${canDictate && html`<button class=${cx('ib', dictation.listening && 'rec')} aria-label=${dictation.listening ? 'Stop dictating' : 'Dictate'} aria-pressed=${dictation.listening}
-        title=${dictation.listening ? 'Stop dictating' : 'Dictate'} style="width: 30px; height: 30px" onClick=${dictation.toggle}><${Icon} name="mic" /></button>`}
-      ${canDictate && !text.trim() && !files.length && !running && target && html`<button class="round-send voice-btn" aria-label="Voice mode" title="Voice mode" onClick=${startVoice}
+      ${canDictate && html`<button class=${cx('ib', dictation.listening && 'rec')} aria-label=${dictation.listening ? '停止语音输入' : '语音输入'} aria-pressed=${dictation.listening}
+        title=${dictation.listening ? '停止语音输入' : '语音输入'} style="width: 30px; height: 30px" onClick=${dictation.toggle}><${Icon} name="mic" /></button>`}
+      ${canDictate && !text.trim() && !files.length && !running && target && html`<button class="round-send voice-btn" aria-label="语音模式" title="语音模式" onClick=${startVoice}
         style=${big ? 'width: 34px; height: 34px' : ''}><${Icon} name="waveform" /></button>`}
       ${running
-        ? html`<button class="round-send" aria-label="Stop reply" title="Stop  Esc" onClick=${() => stop(chat.id)}><span class="stop"></span></button>`
-        : (text.trim() || files.length || !canDictate || !target) && html`<button class="round-send" aria-label="Send" title="Send  ↵" disabled=${(!text.trim() && !files.length) || !target || busy.length > 0} onClick=${submit}
+        ? html`<button class="round-send" aria-label="停止回复" title="停止  Esc" onClick=${() => stop(chat.id)}><span class="stop"></span></button>`
+        : (text.trim() || files.length || !canDictate || !target) && html`<button class="round-send" aria-label="发送" title="发送  ↵" disabled=${(!text.trim() && !files.length) || !target || busy.length > 0} onClick=${submit}
             style=${big ? 'width: 34px; height: 34px' : ''}><${Icon} name="send" /></button>`}
     </div>
-    ${plus.open && html`<${Menu} anchor=${plus.ref} onClose=${plus.close} label="Add" width=${230}>
-      <${MenuItem} icon="upload" onClick=${() => picker.current?.click()}>Upload files<//>
-      <${MenuItem} icon="camera" onClick=${() => photos.current?.click()}>Add photos<//>
-      ${roots.length > 0 && html`<${MenuItem} icon="folder-open" onClick=${() => store.set({ overlay: { type: 'files', mode: 'files', start: chat?.cwd || cwd, onPick: attachPaths } })}>From files<//>`}
-      ${canDictate && html`<${MenuSep} /><${MenuItem} icon="waveform" onClick=${startVoice}>Voice mode<//>`}
+    ${plus.open && html`<${Menu} anchor=${plus.ref} onClose=${plus.close} label="添加" width=${230}>
+      <${MenuItem} icon="upload" onClick=${() => picker.current?.click()}>上传文件<//>
+      <${MenuItem} icon="camera" onClick=${() => photos.current?.click()}>添加照片<//>
+      ${roots.length > 0 && html`<${MenuItem} icon="folder-open" onClick=${() => store.set({ overlay: { type: 'files', mode: 'files', start: chat?.cwd || cwd, onPick: attachPaths } })}>从文件中选择<//>`}
+      ${canDictate && html`<${MenuSep} /><${MenuItem} icon="waveform" onClick=${startVoice}>语音模式<//>`}
     <//>`}
-    ${projectMenu.open && html`<${Menu} anchor=${projectMenu.ref} onClose=${projectMenu.close} label="Project" width=${260}>
-      <${MenuHead}>Project<//>
-      <${MenuItem} radio checked=${!currentProject} onClick=${() => onProject?.(null)}>No project<//>
+    ${projectMenu.open && html`<${Menu} anchor=${projectMenu.ref} onClose=${projectMenu.close} label="项目" width=${260}>
+      <${MenuHead}>项目<//>
+      <${MenuItem} radio checked=${!currentProject} onClick=${() => onProject?.(null)}>无项目<//>
       ${projects.map((p) => html`<${MenuItem} key=${p.id} radio checked=${currentProject?.id === p.id} desc=${p.folder ? basename(p.folder) : undefined} onClick=${() => onProject?.(p.id)}>${p.name}<//>`)}
       <${MenuSep} />
-      <${MenuItem} icon="plus" onClick=${() => store.set({ overlay: { type: 'project' } })}>New project…<//>
+      <${MenuItem} icon="plus" onClick=${() => store.set({ overlay: { type: 'project' } })}>新建项目…<//>
     <//>`}
   </div>`;
 }
@@ -224,7 +224,7 @@ function AgentBar({ chat, info, cwd, onCwd, live, onPick, draft, onDraft }) {
   const quota = agent?.quota ?? live?.quota ?? chat?.agent?.quota;
   const quotaStale = agent?.quota != null ? !!agent.quotaStale
     : live?.quota != null ? false : !!chat?.agent?.quotaStale;
-  const status = live?.waiting ? ['var(--warn)', 'Waiting for you'] : running ? ['var(--ac-tx)', 'Working'] : connected ? ['var(--ok)', 'Connected'] : ['var(--tx-3)', chat ? 'Starts when you send' : 'Not started'];
+  const status = live?.waiting ? ['var(--warn)', '等你回复'] : running ? ['var(--ac-tx)', '工作中'] : connected ? ['var(--ok)', '已连接'] : ['var(--tx-3)', chat ? '发送后启动' : '未启动'];
   // LOCK_MODEL: the server sets the model, so there is nothing to choose here.
   const hasModel = !config?.lock_model && (options ? options.some((o) => o.category === 'model') : !chat && agent && agent.options == null);
   const folderFixed = !!chat || !!config?.lock_folder;
@@ -252,45 +252,45 @@ function AgentBar({ chat, info, cwd, onCwd, live, onPick, draft, onDraft }) {
     catch (e) { toast(e.message); }
     finally { setSwitchingProvider(false); }
   };
-  const pickFolder = () => store.set({ overlay: { type: 'files', mode: 'folder', start: cwd, onPick: onCwd, title: `Where should ${info.name} work?` } });
+  const pickFolder = () => store.set({ overlay: { type: 'files', mode: 'folder', start: cwd, onPick: onCwd, title: `让 ${info.name} 在哪个文件夹里工作？` } });
   return html`<div class="agent-bar">
-    <button class="ab" onClick=${chat ? undefined : onPick} disabled=${!!chat} title=${chat ? info.name : 'Choose an agent'}>
+    <button class="ab" onClick=${chat ? undefined : onPick} disabled=${!!chat} title=${chat ? info.name : '选择智能体'}>
       <${Logo} name=${agentLogo(agent)} size=${14} icon="agent" />${info.name}${!chat && html`<${Icon} name="chevron-down" size=${13} />`}
     </button>
     ${provider?.providers.length > 0 && html`<${Icon} name="chevron-right" size=${12} style="color: var(--tx-3)" />
       <button class=${cx('ab', providerMenu.open && 'on')} ref=${providerMenu.ref} aria-haspopup="menu"
         aria-expanded=${providerMenu.open} onClick=${providerMenu.toggle} disabled=${switchingProvider || running}
-        title=${running ? 'Switch the provider after this reply' : 'Provider for new chats'}>
-        <${Icon} name="workflow" size=${14} />${switchingProvider ? 'Switching…' : currentProvider?.name || 'Provider'}<${Icon} name="chevron-down" size=${13} />
+        title=${running ? '这条回复结束后才能切换服务商' : '新对话使用的服务商'}>
+        <${Icon} name="workflow" size=${14} />${switchingProvider ? '切换中…' : currentProvider?.name || '服务商'}<${Icon} name="chevron-down" size=${13} />
       </button>`}
     ${hasModel && html`<${Icon} name="chevron-right" size=${12} style="color: var(--tx-3)" />
       <button class=${cx('ab', modelMenu.open && 'on')} ref=${modelMenu.ref} aria-haspopup="menu" aria-expanded=${modelMenu.open} onClick=${openModels}
-        title=${running ? 'Change the model after this reply' : 'Model'} disabled=${running}>
-        <${Logo} name=${modelMark(options)} size=${14} icon="model" />${options ? modelLabel(options) || 'Model' : 'Model'}<${Icon} name="chevron-down" size=${13} />
+        title=${running ? '这条回复结束后才能更换模型' : '模型'} disabled=${running}>
+        <${Logo} name=${modelMark(options)} size=${14} icon="model" />${options ? modelLabel(options) || '模型' : '模型'}<${Icon} name="chevron-down" size=${13} />
       </button>`}
     ${!config?.lock_folder && html`<${Icon} name="chevron-right" size=${12} style="color: var(--tx-3)" />
     <button class="ab" title=${folder} onClick=${folderFixed ? undefined : pickFolder} disabled=${folderFixed}>
-      <${Icon} name="folder" size=${14} /><span class="mono-ish">${basename(folder) || 'Folder'}</span>${!folderFixed && html`<${Icon} name="chevron-down" size=${13} />`}
+      <${Icon} name="folder" size=${14} /><span class="mono-ish">${basename(folder) || '文件夹'}</span>${!folderFixed && html`<${Icon} name="chevron-down" size=${13} />`}
     </button>`}
     ${modes && modes.available.length > 0 && html`<span class="vsep"></span><button class=${cx('ab', modeMenu.open && 'on')} ref=${modeMenu.ref} aria-haspopup="menu"
         aria-expanded=${modeMenu.open} onClick=${modeMenu.toggle}>
-        <${Icon} name="shield" size=${14} />${current?.name || 'Mode'}<${Icon} name="chevron-down" size=${13} />
+        <${Icon} name="shield" size=${14} />${current?.name || '模式'}<${Icon} name="chevron-down" size=${13} />
     </button>`}
     <span style="flex: 1"></span>
     <${QuotaSummary} quota=${quota} stale=${quotaStale} />
     <span class="agent-status"><span class="sdot" style=${`background: ${status[0]}`}></span>${status[1]}</span>
-    ${modeMenu.open && html`<${Menu} anchor=${modeMenu.ref} onClose=${modeMenu.close} label="Agent mode" width=${330} up=${true}>
-      <${MenuHead}>How much can it do alone?<//>
+    ${modeMenu.open && html`<${Menu} anchor=${modeMenu.ref} onClose=${modeMenu.close} label="智能体模式" width=${330} up=${true}>
+      <${MenuHead}>它可以自己做到哪一步？<//>
       ${modes.available.map((m) => html`<${MenuItem} key=${m.id} radio checked=${m.id === modes.current} desc=${m.description || undefined}
         icon=${m.id === modes.current ? 'success' : 'waiting'} onClick=${() => setMode(chat.id, m.id)}>${m.name}<//>`)}
     <//>`}
     ${modelMenu.open && html`<${ModelMenu} anchor=${modelMenu.ref} onClose=${modelMenu.close} options=${options} probing=${probing} running=${running} onChoose=${choose} agent=${info.name} />`}
-    ${providerMenu.open && provider?.providers.length > 0 && html`<${Menu} anchor=${providerMenu.ref} onClose=${providerMenu.close} label="Provider" width=${300} up=${true}>
-      <${MenuHead}>Provider for new chats<//>
+    ${providerMenu.open && provider?.providers.length > 0 && html`<${Menu} anchor=${providerMenu.ref} onClose=${providerMenu.close} label="服务商" width=${300} up=${true}>
+      <${MenuHead}>新对话使用的服务商<//>
       ${provider.providers.map((option) => html`<${MenuItem} key=${option.id} radio checked=${option.id === provider.current}
         desc=${option.detail || undefined} disabled=${switchingProvider} onClick=${() => chooseProvider(option)}>${option.name}<//>`)}
       <div style="padding: 8px 10px 4px; font-size: 12px; line-height: 1.45; color: var(--tx-3)">
-        Switching starts a new chat. Existing chats stay on their provider.
+        切换后会开始新对话，已有对话仍使用原来的服务商。
       </div>
     <//>`}
   </div>`;
@@ -299,24 +299,24 @@ function AgentBar({ chat, info, cwd, onCwd, live, onPick, draft, onDraft }) {
 function ModelMenu({ anchor, onClose, options, probing, running, onChoose, agent }) {
   const [find, setFind] = useState('');
   if (probing || !options) {
-    return html`<${Menu} anchor=${anchor} onClose=${onClose} label="Model" width=${300} up=${true}>
-      <div style="display: flex; align-items: center; gap: 10px; padding: 14px 10px; font-size: 13px; color: var(--tx-2)"><span class="spinner"></span>Starting ${agent} to see its models…</div>
+    return html`<${Menu} anchor=${anchor} onClose=${onClose} label="模型" width=${300} up=${true}>
+      <div style="display: flex; align-items: center; gap: 10px; padding: 14px 10px; font-size: 13px; color: var(--tx-2)"><span class="spinner"></span>正在启动 ${agent}，查看它可用的模型…</div>
     <//>`;
   }
   const shown = options.filter((o) => o.category !== 'mode').sort((a, b) => (CATEGORY_ORDER[a.category] ?? 3) - (CATEGORY_ORDER[b.category] ?? 3) || (a.type === 'boolean') - (b.type === 'boolean'));
   const selects = shown.filter((o) => o.type === 'select');
   const toggles = shown.filter((o) => o.type === 'boolean');
   const needle = find.trim().toLowerCase();
-  return html`<${Menu} anchor=${anchor} onClose=${onClose} label="Model" width=${340} up=${true} class="model-menu">
-    ${running && html`<div class="mh">Change the model after this reply</div>`}
+  return html`<${Menu} anchor=${anchor} onClose=${onClose} label="模型" width=${340} up=${true} class="model-menu">
+    ${running && html`<div class="mh">这条回复结束后才能更换模型</div>`}
     ${selects.map((option, si) => {
       const many = optionChoices(option).length > 8;
       const groups = (option.options || []).some((o) => o.options) ? option.options : [{ name: '', options: option.options || [] }];
       return html`<div key=${option.id}>
         ${si > 0 && html`<${MenuSep} />`}
-        <${MenuHead}>${option.category === 'model' ? 'Model' : option.category === 'thought_level' ? 'Effort' : option.name}<//>
-        ${many && option.category === 'model' && html`<div class="menu-find"><${Icon} name="search" size=${14} /><label class="sr" for="model-find">Search models</label>
-          <input id="model-find" class="bare" placeholder="Search models" value=${find} onInput=${(e) => setFind(e.target.value)} onKeyDown=${(e) => e.stopPropagation()} /></div>`}
+        <${MenuHead}>${option.category === 'model' ? '模型' : option.category === 'thought_level' ? '思考强度' : option.name}<//>
+        ${many && option.category === 'model' && html`<div class="menu-find"><${Icon} name="search" size=${14} /><label class="sr" for="model-find">搜索模型</label>
+          <input id="model-find" class="bare" placeholder="搜索模型" value=${find} onInput=${(e) => setFind(e.target.value)} onKeyDown=${(e) => e.stopPropagation()} /></div>`}
         ${groups.map((g) => html`<div key=${g.name}>
           ${g.name && html`<div class="mh" style="padding-top: 4px">${g.name}</div>`}
           ${g.options.filter((c) => !needle || option.category !== 'model' || `${c.name} ${c.value}`.toLowerCase().includes(needle)).map((c) => html`<${MenuItem} key=${c.value}
@@ -329,7 +329,7 @@ function ModelMenu({ anchor, onClose, options, probing, running, onChoose, agent
       aria-checked=${String(!!option.currentValue)} disabled=${running} onClick=${() => onChoose(option, !option.currentValue)} style=${option.description ? 'height: auto; padding: 7px 8px' : ''}>
       <span style="display: flex; flex-direction: column; flex: 1; min-width: 0"><span>${option.name}</span>${option.description && html`<span style="font-size: 12px; color: var(--tx-3)">${option.description}</span>`}</span>
       <span class=${cx('sw', option.currentValue && 'on')} aria-hidden="true"><span></span></span></button>`)}`}
-    ${!selects.length && !toggles.length && html`<div class="mh">${agent} offers no choices here.</div>`}
+    ${!selects.length && !toggles.length && html`<div class="mh">${agent} 在这里没有可选项。</div>`}
   <//>`;
 }
 

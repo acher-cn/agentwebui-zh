@@ -18,13 +18,13 @@ DASHBOARD = "https://app.example.com"
 def test_embed_settings_are_checked(tmp_path):
     env = tmp_path / ".env"
     env.write_text("EMBED_SECRET=" + SECRET + "\n")
-    with pytest.raises(config.ConfigError, match="needs PASSWORD"):
+    with pytest.raises(config.ConfigError, match="需要设置 PASSWORD"):
         config.load(env, {})
     env.write_text("PASSWORD=p\nEMBED_SECRET=short\n")
-    with pytest.raises(config.ConfigError, match="too short"):
+    with pytest.raises(config.ConfigError, match="太短"):
         config.load(env, {})
     env.write_text("PASSWORD=p\nFRAME_ANCESTORS=app.example.com\n")
-    with pytest.raises(config.ConfigError, match="full origins"):
+    with pytest.raises(config.ConfigError, match="完整来源"):
         config.load(env, {})
     env.write_text(f"PASSWORD=p\nEMBED_SECRET={SECRET}\nFRAME_ANCESTORS={DASHBOARD} https://b.example\n"
                    "LOCK_MODEL=true\nLOCK_FOLDER=1\n")
@@ -106,7 +106,7 @@ def test_login_email_and_the_model_list_are_read(tmp_path):
     env = tmp_path / ".env"
     env.write_text("LOGIN_EMAIL=Admin@Example.com\nAGENT_HERMES_COMMAND=hermes acp\n"
                    "AGENT_HERMES_MODELS=a/one, b/two ,\n")
-    with pytest.raises(config.ConfigError, match="needs PASSWORD"):
+    with pytest.raises(config.ConfigError, match="需要设置 PASSWORD"):
         config.load(env, {})
     settings = config.load(env, {"PASSWORD": "p"})
     assert settings.login_email == "admin@example.com"
@@ -118,7 +118,7 @@ async def test_login_email_is_asked_for_with_the_password(settings_for, client_f
     assert (await (await client.get("/api/session")).json())["email_required"] is True
     assert (await client.post("/api/login", json={"password": "secret"})).status == 401
     wrong = await client.post("/api/login", json={"email": "someone@example.com", "password": "secret"})
-    assert wrong.status == 401 and (await wrong.json())["error"] == "wrong email or password"
+    assert wrong.status == 401 and (await wrong.json())["error"] == "邮箱或密码不正确"
     assert (await client.post("/api/login", json={"email": "admin@example.com", "password": "no"})).status == 401
     assert (await client.post("/api/login", json={"email": " Admin@Example.com", "password": "secret"})).status == 200
     assert (await client.get("/api/chats")).status == 200

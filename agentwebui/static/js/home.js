@@ -7,11 +7,11 @@ import { Composer, startingConfig } from './composer.js';
 import { defaultTarget, describeTarget, openPalette } from './actions.js';
 
 const STARTERS = [
-  ['pencil', 'Write', 'Help me write '],
-  ['workspace', 'Code', 'Help me with this code: '],
-  ['file-text', 'Analyze a file', null],
-  ['sparkle', 'Brainstorm', 'Brainstorm ideas for '],
-  ['list', 'Make a plan', 'Make a step-by-step plan for '],
+  ['pencil', '写作', '帮我写'],
+  ['workspace', '写代码', '帮我处理这段代码：'],
+  ['file-text', '分析文件', null],
+  ['sparkle', '头脑风暴', '帮我想想这方面的点子：'],
+  ['list', '做计划', '帮我做一个分步计划：'],
 ];
 
 export function Home() {
@@ -53,33 +53,33 @@ export function Home() {
     : () => window.dispatchEvent(new Event('awl:upload')));
   return html`<div class=${cx('home', temporary && 'temporary')}>
     <header class="home-header">
-      <button class="ib phone-only" aria-label="Open menu" onClick=${() => store.set({ drawer: true })}><${Icon} name="menu" /></button>
+      <button class="ib phone-only" aria-label="打开菜单" onClick=${() => store.set({ drawer: true })}><${Icon} name="menu" /></button>
       <span style="flex: 1"></span>
       <button class=${cx('btn', temporary ? 'btn-p' : 'btn-g')} aria-pressed=${temporary} onClick=${() => store.set({ draftTemporary: !temporary })}
-        title=${temporary ? 'Turn off temporary chat' : 'Start a chat that isn’t saved'}><${Icon} name="temporary" size=${15} />Temporary chat</button>
-      <button class="ib" aria-label="Notifications" onClick=${() => navigate('#/settings/notifications')}><${Icon} name="notification" /></button>
+        title=${temporary ? '关闭临时对话' : '开始一个不会保存的对话'}><${Icon} name="temporary" size=${15} />临时对话</button>
+      <button class="ib" aria-label="通知" onClick=${() => navigate('#/settings/notifications')}><${Icon} name="notification" /></button>
     </header>
     <div class="home-scroll">
       <div class="home-inner">
         <div class="hero">
           ${temporary
             ? html`<span class="ico" style="width: 40px; height: 40px; border-radius: 12px"><${Icon} name="temporary" size=${20} /></span>
-              <h1>Temporary chat</h1><p>Not saved, not in your history, and gone when you leave it. Agents still change files they’re allowed to.</p>`
+              <h1>临时对话</h1><p>不会保存，不进历史记录，离开后就消失。智能体仍可修改它有权修改的文件。</p>`
             : html`<${BrandLogo} size=${40} />
               <h1>${brand.greeting || `${greeting()}${name ? `, ${name}` : ''}`}</h1>
-              <p>${nothing ? 'Connect a model or an agent in .env to start.' : 'Ask anything, or hand a task to an agent.'}</p>`}
+              <p>${nothing ? '在 .env 里接入一个模型或智能体后就能开始。' : '随便问，或者把任务交给智能体。'}</p>`}
         </div>
         ${nothing ? html`<${NoModels} />` : html`
           <${Composer} big target=${target} onTarget=${(t) => { setTarget(t); store.set({ draftTarget: t }); }} cwd=${cwd} onCwd=${setCwd}
             agentConfig=${agentConfig} onAgentConfig=${setDraft} project=${project} onProject=${pickProject} temporary=${temporary} />
           <div class="starters">${STARTERS.map((s) => html`<button class="chip big" key=${s[1]} onClick=${starter(s)}><${Icon} name=${s[0]} size=${15} />${s[1]}</button>`)}</div>`}
         ${recent.length > 0 && !temporary && html`<div class="recent">
-          <div class="recent-head"><span>Jump back in</span><a href="#" onClick=${(e) => { e.preventDefault(); openPalette(); }}>All chats</a></div>
+          <div class="recent-head"><span>继续上次的对话</span><a href="#" onClick=${(e) => { e.preventDefault(); openPalette(); }}>全部对话</a></div>
           <div class="tiles">${recent.map((chat) => html`<a class="tile" key=${chat.id} href=${`#/c/${chat.id}`}>
             <span class="tile-kind"><${Logo} name=${targetLogo(`${chat.kind}:${chat.target}`, config)} size=${14} icon=${chat.kind === 'agent' ? 'agent' : 'chat'} />
-              ${chat.kind === 'agent' ? `${describeTarget(`agent:${chat.target}`, config)?.name || 'Agent'} · ${basename(chat.cwd)}` : describeTarget(`model:${chat.target}`, config)?.name || 'Chat'}</span>
-            <span class="tile-title">${chat.title || 'New chat'}</span>
-            <span class="tile-sub">${chat.waiting ? 'Waiting for you' : chat.running ? 'Replying now' : ago(chat.updated_at)}</span>
+              ${chat.kind === 'agent' ? `${describeTarget(`agent:${chat.target}`, config)?.name || '智能体'} · ${basename(chat.cwd)}` : describeTarget(`model:${chat.target}`, config)?.name || '对话'}</span>
+            <span class="tile-title">${chat.title || '新对话'}</span>
+            <span class="tile-sub">${chat.waiting ? '等你回复' : chat.running ? '正在回复' : ago(chat.updated_at)}</span>
           </a>`)}</div>
         </div>`}
       </div>
@@ -90,8 +90,8 @@ export function Home() {
 function NoModels() {
   return html`<div class="no-models">
     <span class="ico" style="width: 44px; height: 44px; border-radius: 12px"><${Icon} name="model" size=${20} /></span>
-    <div><div style="font-size: 16px; font-weight: 600">No models or agents yet</div>
-      <div style="font-size: 13.5px; color: var(--tx-3); max-width: 420px">Add a model provider (PROVIDER_*) or an agent (AGENT_*) to the server’s .env file, then restart it.</div></div>
-    <div style="display: flex; gap: 8px"><button class="btn btn-p" onClick=${() => navigate('#/settings/providers')}>See how to connect one</button></div>
+    <div><div style="font-size: 16px; font-weight: 600">还没有模型或智能体</div>
+      <div style="font-size: 13.5px; color: var(--tx-3); max-width: 420px">在服务器的 .env 文件里添加模型服务商（PROVIDER_*）或智能体（AGENT_*），然后重启服务。</div></div>
+    <div style="display: flex; gap: 8px"><button class="btn btn-p" onClick=${() => navigate('#/settings/providers')}>查看接入方法</button></div>
   </div>`;
 }

@@ -32,8 +32,8 @@ export function useDictation(onText) {
       setInterim(pending);
     };
     r.onerror = (e) => {
-      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') toast('The microphone is blocked. Allow it in the browser’s address bar, then try again.');
-      else if (e.error !== 'no-speech' && e.error !== 'aborted') toast(`Dictation stopped: ${e.error}.`);
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') toast('麦克风已被阻止。请在浏览器地址栏允许使用后重试。');
+      else if (e.error !== 'no-speech' && e.error !== 'aborted') toast(`听写已停止：${e.error}。`);
     };
     r.onend = () => { setListening(false); setInterim(''); rec.current = null; };
     try { r.start(); rec.current = r; setListening(true); } catch { /* already started */ }
@@ -46,7 +46,7 @@ export function useDictation(onText) {
 // Markdown read as plain sentences: code is skipped, links read as their words.
 export function speakable(text) {
   return String(text || '')
-    .replace(/```[\s\S]*?```/g, ' (code omitted) ')
+    .replace(/```[\s\S]*?```/g, '（代码省略）')
     .replace(/`([^`]+)`/g, '$1')
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
@@ -85,9 +85,9 @@ export function ReadAloud({ text, onClose }) {
   useEffect(() => { speak(text, { onEnd: onClose, onWord: setAt }); return () => stopSpeaking(); }, []);
   const pct = plain.length ? Math.min(100, (at / plain.length) * 100) : 0;
   return html`<div class="read-aloud" role="status">
-    <button class="ib" aria-label="Stop reading" onClick=${() => { stopSpeaking(); onClose(); }}><span class="stop-sq"></span></button>
+    <button class="ib" aria-label="停止朗读" onClick=${() => { stopSpeaking(); onClose(); }}><span class="stop-sq"></span></button>
     <div class="ra-track"><span style=${`width: ${pct}%`}></span></div>
-    <span class="meta">Reading aloud</span>
+    <span class="meta">正在朗读</span>
   </div>`;
 }
 
@@ -128,8 +128,8 @@ export function VoiceMode({ onSend, target, onClose }) {
       if (phaseRef.current !== 'listening') return;
       if (!text) { setTimeout(() => phaseRef.current === 'listening' && listen(), 250); return; }
       // A no wins over a yes, so "do not allow that" denies.
-      if (waitingPart() && /\b(deny|no|nope|nah|not|never|reject|refuse|decline|stop|cancel|dont|wont|cant|cannot)\b|n['’]t\b/i.test(text)) { approve(false); return; }
-      if (waitingPart() && /\b(allow|yes|approve|okay|ok)\b/i.test(text)) { approve(true); return; }
+      if (waitingPart() && /\b(deny|no|nope|nah|not|never|reject|refuse|decline|stop|cancel|dont|wont|cant|cannot)\b|n['’]t\b|拒绝|不要|不行|不允许|不可以|取消|停止/.test(text)) { approve(false); return; }
+      if (waitingPart() && /\b(allow|yes|approve|okay|ok)\b|允许|同意|可以|好的|批准/.test(text)) { approve(true); return; }
       setPhase('thinking');
       setSaid('');
       onSend(text);
@@ -180,35 +180,35 @@ export function VoiceMode({ onSend, target, onClose }) {
   };
   const tool = live?.running && [...(live.parts || [])].reverse().find((p) => p.type === 'tool' && (p.status === 'in_progress' || p.status === 'pending'));
   const waiting = live?.parts?.find((p) => p.type === 'permission' && p.state === 'waiting');
-  const label = waiting ? 'Needs approval' : phase === 'listening' ? 'Listening' : phase === 'thinking' ? (tool ? 'Using a tool' : 'Thinking') : phase === 'speaking' ? 'Speaking' : phase === 'muted' ? 'Microphone off' : phase === 'blocked' ? 'Microphone blocked' : 'Voice isn’t available';
-  const hint = waiting ? `${waiting.title}. Say “allow” or “deny”, or tap.`
-    : phase === 'listening' ? 'Talk normally. Pause when you’re done.'
-    : phase === 'thinking' ? (tool ? `${tool.title}…` : 'Speaking interrupts it.')
-    : phase === 'speaking' ? 'Tap the pause button or start talking to interrupt.'
-    : phase === 'muted' ? 'Tap the microphone to talk again.'
-    : phase === 'blocked' ? 'Allow it in the browser’s address bar, then try again.'
-    : 'This browser can’t recognise speech. Chrome, Edge and Safari can.';
-  return html`<div class="voice" role="dialog" aria-modal="true" aria-label="Voice mode">
+  const label = waiting ? '需要批准' : phase === 'listening' ? '正在聆听' : phase === 'thinking' ? (tool ? '正在使用工具' : '正在思考') : phase === 'speaking' ? '正在说话' : phase === 'muted' ? '麦克风已关' : phase === 'blocked' ? '麦克风被阻止' : '语音不可用';
+  const hint = waiting ? `${waiting.title}。说“允许”或“拒绝”，或点按按钮。`
+    : phase === 'listening' ? '正常说话，说完停顿一下。'
+    : phase === 'thinking' ? (tool ? `${tool.title}…` : '开口说话即可打断。')
+    : phase === 'speaking' ? '点暂停按钮或开始说话即可打断。'
+    : phase === 'muted' ? '点麦克风按钮继续说话。'
+    : phase === 'blocked' ? '请在浏览器地址栏允许使用麦克风后重试。'
+    : '这个浏览器无法识别语音，Chrome、Edge 和 Safari 可以。';
+  return html`<div class="voice" role="dialog" aria-modal="true" aria-label="语音模式">
     <div class="voice-top">
-      <span class="pill">${target || 'Voice'}</span>
+      <span class="pill">${target || '语音'}</span>
       <span style="flex: 1"></span>
-      <span class="voice-note hide-sm">Audio isn’t stored · the transcript saves to this chat</span>
+      <span class="voice-note hide-sm">音频不会保存 · 文字记录会存入这个对话</span>
     </div>
     <div class="voice-center">
       <div class=${cx('orb', phase === 'thinking' && 'dim', phase === 'speaking' && 'talk', (phase === 'muted' || phase === 'blocked') && 'off')} aria-hidden="true"></div>
       <div class="voice-state" aria-live="polite"><span>${label}</span><span class="sub">${hint}</span></div>
-      ${waiting && html`<div style="display: flex; gap: 8px"><button class="btn btn-p" onClick=${() => approve(true)}>Allow once</button><button class="btn" onClick=${() => approve(false)}>Deny</button></div>`}
-      ${phase === 'blocked' && html`<button class="btn" onClick=${() => { setPhase('listening'); listen(); }}>Try again</button>`}
+      ${waiting && html`<div style="display: flex; gap: 8px"><button class="btn btn-p" onClick=${() => approve(true)}>允许一次</button><button class="btn" onClick=${() => approve(false)}>拒绝</button></div>`}
+      ${phase === 'blocked' && html`<button class="btn" onClick=${() => { setPhase('listening'); listen(); }}>重试</button>`}
     </div>
     ${captions && html`<div class="voice-captions">
-      ${said && html`<div class="said"><b>Reply</b> — ${speakable(said).slice(0, 280)}${speakable(said).length > 280 ? '…' : ''}</div>`}
-      ${heard && html`<div class="heard"><b>You</b> — ${heard}</div>`}
+      ${said && html`<div class="said"><b>回复</b> — ${speakable(said).slice(0, 280)}${speakable(said).length > 280 ? '…' : ''}</div>`}
+      ${heard && html`<div class="heard"><b>你</b> — ${heard}</div>`}
     </div>`}
     <div class="voice-controls">
-      <button class=${cx('vb', phase === 'muted' && 'on')} aria-label=${phase === 'muted' ? 'Turn the microphone on' : 'Mute microphone'} onClick=${mute}><${Icon} name="mic" /></button>
-      <button class=${cx('vb', captions && 'inv')} aria-label=${captions ? 'Hide captions' : 'Show captions'} aria-pressed=${captions} onClick=${() => setCaptions(!captions)}><${Icon} name="file-text" /></button>
-      <button class="vb" aria-label="Interrupt" onClick=${interrupt}><${Icon} name="pause" /></button>
-      <button class="vb end" aria-label="End voice mode" onClick=${end}><${Icon} name="close" size=${20} /></button>
+      <button class=${cx('vb', phase === 'muted' && 'on')} aria-label=${phase === 'muted' ? '打开麦克风' : '静音麦克风'} onClick=${mute}><${Icon} name="mic" /></button>
+      <button class=${cx('vb', captions && 'inv')} aria-label=${captions ? '隐藏字幕' : '显示字幕'} aria-pressed=${captions} onClick=${() => setCaptions(!captions)}><${Icon} name="file-text" /></button>
+      <button class="vb" aria-label="打断" onClick=${interrupt}><${Icon} name="pause" /></button>
+      <button class="vb end" aria-label="结束语音模式" onClick=${end}><${Icon} name="close" size=${20} /></button>
     </div>
   </div>`;
 }

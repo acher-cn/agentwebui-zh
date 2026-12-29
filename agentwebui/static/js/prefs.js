@@ -2,34 +2,34 @@
 import { local, store } from './lib.js';
 
 export const THEMES = [
-  { id: 'dark', label: 'Dark', desc: 'The default look.', cls: '', bg: '#111114', side: '#0c0c0f', bar: 'rgba(255,255,255,.14)', ac: '#6e56cf' },
-  { id: 'light', label: 'Light', desc: 'Light surfaces, same accent.', cls: 'light', bg: '#ffffff', side: '#f4f4f5', bar: 'rgba(0,0,0,.12)', ac: '#6e56cf' },
-  { id: 'system', label: 'System', desc: 'Follows your device.', cls: '', bg: 'linear-gradient(90deg, #ffffff 50%, #111114 50%)', side: '#e4e4e7', bar: 'rgba(120,120,130,.4)', ac: '#6e56cf' },
-  { id: 'graphite', label: 'Graphite', desc: 'Neutral greys, calm blue.', cls: 'graphite', bg: '#121417', side: '#0d0f11', bar: 'rgba(255,255,255,.14)', ac: '#2563d0' },
-  { id: 'terminal', label: 'Terminal', desc: 'Phosphor green on black.', cls: 'terminal', bg: '#0a0f0b', side: '#070b08', bar: 'rgba(120,255,170,.2)', ac: '#1a7d40' },
-  { id: 'paper', label: 'Paper', desc: 'Warm paper, teal accent.', cls: 'paper', bg: '#f8f4ec', side: '#efe7d8', bar: 'rgba(60,40,10,.14)', ac: '#0f766e' },
-  { id: 'hc', label: 'High contrast', desc: 'Black, white, bright focus.', cls: 'hc', bg: '#000000', side: '#000000', bar: '#ffffff', ac: '#ffd60a' },
-  { id: 'custom', label: 'Custom', desc: 'Your own colors, kept readable.', cls: '', bg: '', side: '', bar: '', ac: '' },
+  { id: 'dark', label: '深色', desc: '默认外观。', cls: '', bg: '#111114', side: '#0c0c0f', bar: 'rgba(255,255,255,.14)', ac: '#6e56cf' },
+  { id: 'light', label: '浅色', desc: '浅色界面，强调色不变。', cls: 'light', bg: '#ffffff', side: '#f4f4f5', bar: 'rgba(0,0,0,.12)', ac: '#6e56cf' },
+  { id: 'system', label: '跟随系统', desc: '跟随设备设置。', cls: '', bg: 'linear-gradient(90deg, #ffffff 50%, #111114 50%)', side: '#e4e4e7', bar: 'rgba(120,120,130,.4)', ac: '#6e56cf' },
+  { id: 'graphite', label: '石墨', desc: '中性灰配沉稳蓝。', cls: 'graphite', bg: '#121417', side: '#0d0f11', bar: 'rgba(255,255,255,.14)', ac: '#2563d0' },
+  { id: 'terminal', label: '终端', desc: '黑底磷光绿。', cls: 'terminal', bg: '#0a0f0b', side: '#070b08', bar: 'rgba(120,255,170,.2)', ac: '#1a7d40' },
+  { id: 'paper', label: '纸张', desc: '暖纸色配青色强调。', cls: 'paper', bg: '#f8f4ec', side: '#efe7d8', bar: 'rgba(60,40,10,.14)', ac: '#0f766e' },
+  { id: 'hc', label: '高对比度', desc: '黑白分明，焦点醒目。', cls: 'hc', bg: '#000000', side: '#000000', bar: '#ffffff', ac: '#ffd60a' },
+  { id: 'custom', label: '自定义', desc: '自选颜色，保证可读。', cls: '', bg: '', side: '', bar: '', ac: '' },
 ];
-export const SWATCHES = [['Violet', '#7c3aed'], ['Blue', '#2563eb'], ['Cyan', '#0891b2'], ['Green', '#059669'], ['Lime', '#65a30d'], ['Orange', '#d97706'], ['Red', '#dc2626'], ['Pink', '#db2777'], ['Slate', '#64748b']];
+export const SWATCHES = [['紫色', '#7c3aed'], ['蓝色', '#2563eb'], ['青色', '#0891b2'], ['绿色', '#059669'], ['黄绿', '#65a30d'], ['橙色', '#d97706'], ['红色', '#dc2626'], ['粉色', '#db2777'], ['石板灰', '#64748b']];
 // Geist ships with the app; the others load from Google Fonts the first time they are chosen.
 export const FONTS = [
-  { id: 'geist', label: 'Geist', note: 'Crisp and neutral', fam: "'Geist', sans-serif" },
-  { id: 'inter', label: 'Inter', note: 'Familiar UI sans', fam: "'Inter', sans-serif", google: 'Inter:wght@400..700' },
-  { id: 'system', label: 'System', note: "Your device's font", fam: 'system-ui, sans-serif' },
-  { id: 'plex', label: 'IBM Plex Sans', note: 'Technical, condensed', fam: "'IBM Plex Sans', sans-serif", google: 'IBM+Plex+Sans:wght@400;500;600' },
-  { id: 'jakarta', label: 'Plus Jakarta Sans', note: 'Rounded, friendly', fam: "'Plus Jakarta Sans', sans-serif", google: 'Plus+Jakarta+Sans:wght@400..700' },
-  { id: 'atkinson', label: 'Atkinson Hyperlegible', note: 'Designed for easier reading', fam: "'Atkinson Hyperlegible', sans-serif", google: 'Atkinson+Hyperlegible:wght@400;700' },
-  { id: 'serif', label: 'Source Serif', note: 'Book-like, for long reads', fam: "'Source Serif 4', serif", google: 'Source+Serif+4:wght@400..700' },
+  { id: 'geist', label: 'Geist', note: '清晰中性', fam: "'Geist', sans-serif" },
+  { id: 'inter', label: 'Inter', note: '常见的界面无衬线体', fam: "'Inter', sans-serif", google: 'Inter:wght@400..700' },
+  { id: 'system', label: '系统字体', note: '使用设备自带字体', fam: 'system-ui, sans-serif' },
+  { id: 'plex', label: 'IBM Plex Sans', note: '技术感，字形紧凑', fam: "'IBM Plex Sans', sans-serif", google: 'IBM+Plex+Sans:wght@400;500;600' },
+  { id: 'jakarta', label: 'Plus Jakarta Sans', note: '圆润亲切', fam: "'Plus Jakarta Sans', sans-serif", google: 'Plus+Jakarta+Sans:wght@400..700' },
+  { id: 'atkinson', label: 'Atkinson Hyperlegible', note: '为易读而设计', fam: "'Atkinson Hyperlegible', sans-serif", google: 'Atkinson+Hyperlegible:wght@400;700' },
+  { id: 'serif', label: 'Source Serif', note: '书卷气，适合长文', fam: "'Source Serif 4', serif", google: 'Source+Serif+4:wght@400..700' },
 ];
 export const CODES = [
-  { id: 'geistmono', label: 'Geist Mono', note: 'Pairs with Geist', fam: "'Geist Mono', monospace" },
-  { id: 'jetbrains', label: 'JetBrains Mono', note: 'Clear, tall letters', fam: "'JetBrains Mono', monospace", google: 'JetBrains+Mono:wght@400..600' },
-  { id: 'fira', label: 'Fira Code', note: 'With ligatures', fam: "'Fira Code', monospace", google: 'Fira+Code:wght@400..600' },
-  { id: 'plexmono', label: 'IBM Plex Mono', note: 'Pairs with Plex Sans', fam: "'IBM Plex Mono', monospace", google: 'IBM+Plex+Mono:wght@400;500' },
+  { id: 'geistmono', label: 'Geist Mono', note: '与 Geist 搭配', fam: "'Geist Mono', monospace" },
+  { id: 'jetbrains', label: 'JetBrains Mono', note: '清晰，字形修长', fam: "'JetBrains Mono', monospace", google: 'JetBrains+Mono:wght@400..600' },
+  { id: 'fira', label: 'Fira Code', note: '带连字', fam: "'Fira Code', monospace", google: 'Fira+Code:wght@400..600' },
+  { id: 'plexmono', label: 'IBM Plex Mono', note: '与 Plex Sans 搭配', fam: "'IBM Plex Mono', monospace", google: 'IBM+Plex+Mono:wght@400;500' },
 ];
-export const SIZES = [['s', 'Small', 13], ['m', 'Default', 14], ['l', 'Large', 15.5], ['xl', 'Extra large', 17]];
-export const ACCENTS = [['violet', 'Violet', '#6e56cf'], ['blue', 'Blue', '#2b62d9'], ['teal', 'Teal', '#0f766e']];
+export const SIZES = [['s', '小', 13], ['m', '默认', 14], ['l', '大', 15.5], ['xl', '特大', 17]];
+export const ACCENTS = [['violet', '紫色', '#6e56cf'], ['blue', '蓝色', '#2b62d9'], ['teal', '青色', '#0f766e']];
 
 const DEFAULTS = {
   theme: 'dark', accent: 'violet', base: 'dark', custom: '#7c3aed', tint: 'neutral', contrast: 'standard',

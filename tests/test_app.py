@@ -300,7 +300,7 @@ async def test_config_describes_providers_agents_and_the_user(tmp_path, client_f
     provider = body["providers"][0]
     assert provider["models"] == 2 and provider["endpoint"] == "machine" and provider["checking"] is False
     # On this machine, but a plain OpenAI-compatible server, not a known local engine (#16): not local.
-    assert not provider["local"] and provider["why"].startswith("Not local: no known local engine answered")
+    assert not provider["local"] and provider["why"].startswith("非本地：在") and "没有已知的本地引擎响应" in provider["why"]
     assert not any(m["local"] for m in body["models"])
     assert body["agents"][0]["running"] is False
 
@@ -316,7 +316,7 @@ async def test_a_provider_with_listed_models_is_still_checked(tmp_path, client_f
     assert [m["id"] for m in body["models"]] == ["listed/only-this", "gone/x"]
     summary = {p["id"]: p for p in body["providers"]}
     assert summary["listed"]["error"] == "" and summary["listed"]["models"] == 1
-    assert "could not be reached" in summary["gone"]["error"]
+    assert "无法连接" in summary["gone"]["error"]
 
 
 # --- agent › model › workspace ---
@@ -633,12 +633,12 @@ async def test_chats_can_be_pinned_archived_cloned_and_tuned(settings_for, clien
     assert fake_openai.seen[-1]["temperature"] == 0.3 and fake_openai.seen[-1]["max_tokens"] == 50
     copy = await (await client.post(f"/api/chats/{one['id']}/clone")).json()
     copied = await (await client.get(f"/api/chats/{copy['id']}")).json()
-    assert copy["title"] == "Hi (copy)" and [m["content"] for m in copied["messages"]] == ["Hi", "Hello there"]
+    assert copy["title"] == "Hi（副本）" and [m["content"] for m in copied["messages"]] == ["Hi", "Hello there"]
     await events(await client.post(f"/api/chats/{one['id']}/messages", json={"text": "More"}))
     thread = (await (await client.get(f"/api/chats/{one['id']}")).json())["messages"]
     branch = await (await client.post(f"/api/chats/{one['id']}/clone", json={"upto": thread[1]["id"]})).json()
     branched = await (await client.get(f"/api/chats/{branch['id']}")).json()
-    assert branch["title"] == "Hi (branch)" and len(branched["messages"]) == 2
+    assert branch["title"] == "Hi（分支）" and len(branched["messages"]) == 2
 
 
 async def test_a_temporary_chat_is_never_saved(settings_for, client_for, fake_openai, tmp_path):
@@ -803,7 +803,7 @@ async def test_a_brand_logo_replaces_the_logo_of_every_theme(settings_for, clien
     logo = tmp_path / "hostel.png"
     logo.write_bytes(b"\x89PNG\r\n\x1a\n")
     client = await client_for(settings_for(brand_logo=str(logo)))
-    assert '<html lang="en" class="app" data-own-logo>' in await (await client.get("/")).text()
+    assert '<html lang="zh-CN" class="app" data-own-logo>' in await (await client.get("/")).text()
     assert (await (await client.get("/manifest.webmanifest")).json())["icons"] == [{"src": "/brand/logo", "sizes": "any", "type": "image/png"}]
     assert await (await client.get("/brand/logo")).read() == b"\x89PNG\r\n\x1a\n"
 
@@ -849,7 +849,7 @@ async def test_a_webhook_hears_when_a_reply_finishes(settings_for, client_for, f
         if heard:
             break
         await asyncio.sleep(0.02)
-    assert heard[0]["event"] == "finished" and heard[0]["title"] == "Hi" and "has a reply" in heard[0]["text"]
+    assert heard[0]["event"] == "finished" and heard[0]["title"] == "Hi" and "有新回复" in heard[0]["text"]
 
 
 def test_an_older_database_gains_versions_and_settings(tmp_path):

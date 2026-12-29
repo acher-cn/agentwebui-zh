@@ -31,7 +31,7 @@ LOOKUP_SECONDS = 3.0
 PROBE_SECONDS = 3.0
 CGNAT = ipaddress.ip_network("100.64.0.0/10")  # shared address space: Tailscale, and some ISPs' carrier-grade NAT
 RANK = {"machine": 0, "network": 1, "internet": 2}
-WHERE = {"machine": "this machine", "network": "your network", "internet": "the internet"}
+WHERE = {"machine": "本机", "network": "你的网络", "internet": "互联网"}
 
 Address = ipaddress.IPv4Address | ipaddress.IPv6Address
 Resolver = Callable[[str, int], Awaitable[list[str]]]
@@ -43,7 +43,7 @@ class Result:
     endpoint: str | None = None  # "machine", "network" or "internet"; None while checking or when unresolved
     engine: str = ""  # the local engine that answered, e.g. "Ollama"
     local: bool = False
-    why: str = "Checking…"
+    why: str = "检查中…"
     checking: bool = True
     remote_models: frozenset[str] = frozenset()  # models the engine serves from elsewhere (Ollama cloud models)
     checked_at: float = 0.0
@@ -54,7 +54,7 @@ class Result:
         if not self.local:
             return False, self.why
         if self.engine == "Ollama" and (model in self.remote_models or _ollama_cloud_name(model)):
-            return False, f"Not local: {model} is an Ollama cloud model, served from elsewhere"
+            return False, f"非本地：{model} 是 Ollama 云端模型，由其他地方提供服务"
         return True, self.why
 
 
@@ -218,11 +218,11 @@ class Locality:
         try:
             addresses = await (self.resolver or resolve)(host, port) if host else []
         except (OSError, TimeoutError, UnicodeError) as exc:
-            reason = "the lookup timed out" if isinstance(exc, TimeoutError) else "its name did not resolve"
-            return self._decided(provider, Result(None, why=f"Not local: {host or 'the address'}: {reason}",
+            reason = "查询超时" if isinstance(exc, TimeoutError) else "其名称无法解析"
+            return self._decided(provider, Result(None, why=f"非本地：{host or '该地址'}：{reason}",
                                                   checking=False, checked_at=now))
         if not addresses:
-            return self._decided(provider, Result(None, why=f"Not local: {host or 'the address'} did not resolve",
+            return self._decided(provider, Result(None, why=f"非本地：{host or '该地址'} 无法解析",
                                                   checking=False, checked_at=now))
         places = []
         for text in addresses:
@@ -237,23 +237,23 @@ class Locality:
             far = next(a for a, p in zip(addresses, places) if p == "internet")
             if all(p == "internet" for p in places):
                 named = far if far == host else f"{host} ({far})"
-                result.why = f"Not local: {named} is on {WHERE['internet']}"
+                result.why = f"非本地：{named} 位于{WHERE['internet']}"
             else:
-                result.why = f"Not local: {host} also resolves to {far}, on {WHERE['internet']}"
+                result.why = f"非本地：{host} 还会解析到 {far}，位于{WHERE['internet']}"
             return result
         engine, remote = await identify(self.http, provider)
         if not engine:
-            result.why = f"Not local: no known local engine answered at {parts.netloc} ({WHERE[endpoint]})"
+            result.why = f"非本地：在 {parts.netloc}（{WHERE[endpoint]}）没有已知的本地引擎响应"
             return result
         result.engine, result.remote_models, result.local = engine, remote, True
-        result.why = f"Local: {engine} answered at {shown} ({WHERE[endpoint]})"
+        result.why = f"本地：{engine} 在 {shown}（{WHERE[endpoint]}）有响应"
         return result
 
     @staticmethod
     def _decided(provider: Provider, result: Result) -> Result:
         """Apply PROVIDER_<ID>_LOCAL, which wins over what was found."""
         if provider.local is True:
-            result.local, result.engine, result.why = True, "", "Local: marked local in .env"
+            result.local, result.engine, result.why = True, "", "本地：在 .env 中标记为本地"
         elif provider.local is False:
-            result.local, result.why = False, "Not local: marked not local in .env"
+            result.local, result.why = False, "非本地：在 .env 中标记为非本地"
         return result

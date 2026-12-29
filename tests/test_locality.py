@@ -81,26 +81,26 @@ async def test_a_host_with_a_local_and_a_public_address_is_not_local(http):
                      source=routes({"192.168.1.20": "192.168.1.5", "203.0.114.9": "192.168.1.5"}))
     result = await place.check(Provider("p", "P", "http://mixed:8000/v1"))
     assert result.endpoint == "internet" and not result.local
-    assert result.why == "Not local: mixed also resolves to 203.0.114.9, on the internet"
+    assert result.why == "非本地：mixed 还会解析到 203.0.114.9，位于互联网"
 
 
 async def test_a_name_whose_addresses_are_all_public_says_so_once(http):
     place = Locality((), http, resolver=dns({"api.example.com": ["8.8.8.8", "8.8.4.4"]}),
                      source=routes({"8.8.8.8": "192.168.1.5", "8.8.4.4": "192.168.1.5"}))
     result = await place.check(Provider("p", "P", "https://api.example.com/v1"))
-    assert result.why == "Not local: api.example.com (8.8.8.8) is on the internet"
+    assert result.why == "非本地：api.example.com (8.8.8.8) 位于互联网"
 
 
 async def test_a_name_that_does_not_resolve_or_times_out_is_not_local(http, monkeypatch):
     place = Locality((), http, resolver=dns({}))
     result = await place.check(Provider("p", "P", "http://nowhere:1/v1"))
     assert (result.endpoint, result.local, result.checking) == (None, False, False)
-    assert result.why == "Not local: nowhere: its name did not resolve"
+    assert result.why == "非本地：nowhere：其名称无法解析"
 
     async def slow(host, port):
         raise TimeoutError
     result = await Locality((), http, resolver=slow).check(Provider("p", "P", "http://slow:1/v1"))
-    assert result.why == "Not local: slow: the lookup timed out"
+    assert result.why == "非本地：slow：查询超时"
 
 
 async def test_a_dns_answer_that_changes_is_picked_up_by_the_next_check(http):
@@ -118,7 +118,7 @@ async def test_a_dns_answer_that_changes_is_picked_up_by_the_next_check(http):
 async def test_a_provider_is_checking_and_not_local_until_its_first_check():
     async with aiohttp.ClientSession() as session:
         place = Locality((Provider("p", "P", "http://127.0.0.1:1/v1"),), session)
-        assert (place.get("p").checking, place.get("p").local, place.get("p").why) == (True, False, "Checking…")
+        assert (place.get("p").checking, place.get("p").local, place.get("p").why) == (True, False, "检查中…")
 
 
 # --- what answers there --------------------------------------------------------------------------------------------
@@ -163,22 +163,22 @@ async def test_each_known_local_engine_is_recognised(aiohttp_server, http, kind,
     server = await aiohttp_server(engine_app(kind))
     result = await Locality((), http).check(Provider("p", "P", str(server.make_url("/v1"))))
     assert (result.endpoint, result.engine, result.local) == ("machine", engine, True)
-    assert result.why == f"Local: {engine} answered at 127.0.0.1 (this machine)"
+    assert result.why == f"本地：{engine} 在 127.0.0.1（本机）有响应"
 
 
 async def test_a_gateway_on_localhost_is_not_local(aiohttp_server, http):
     server = await aiohttp_server(engine_app("gateway"))
     result = await Locality((), http).check(Provider("p", "P", str(server.make_url("/v1"))))
     assert result.endpoint == "machine" and not result.local and result.engine == ""
-    assert result.why == f"Not local: no known local engine answered at 127.0.0.1:{server.port} (this machine)"
+    assert result.why == f"非本地：在 127.0.0.1:{server.port}（本机）没有已知的本地引擎响应"
 
 
 async def test_an_ollama_cloud_model_is_not_local(aiohttp_server, http):
     server = await aiohttp_server(engine_app("ollama"))
     result = await Locality((), http).check(Provider("p", "P", str(server.make_url("/v1"))))
-    assert result.model_local("llama3.2:latest") == (True, "Local: Ollama answered at 127.0.0.1 (this machine)")
+    assert result.model_local("llama3.2:latest") == (True, "本地：Ollama 在 127.0.0.1（本机）有响应")
     local, why = result.model_local("gpt-oss:120b-cloud")
-    assert not local and why == "Not local: gpt-oss:120b-cloud is an Ollama cloud model, served from elsewhere"
+    assert not local and why == "非本地：gpt-oss:120b-cloud 是 Ollama 云端模型，由其他地方提供服务"
     assert not result.model_local("deepseek-v3.1:671b-cloud")[0]  # by its name too, when not listed
 
 
@@ -204,7 +204,7 @@ async def test_an_engine_on_the_internet_is_not_even_asked(aiohttp_server, http)
     finally:
         locality.identify = keep
     assert not result.local and asked == []
-    assert result.why == "Not local: far (8.8.8.8) is on the internet"
+    assert result.why == "非本地：far (8.8.8.8) 位于互联网"
 
 
 # --- PROVIDER_<ID>_LOCAL --------------------------------------------------------------------------------------------
@@ -212,13 +212,13 @@ async def test_an_engine_on_the_internet_is_not_even_asked(aiohttp_server, http)
 async def test_provider_local_overrides_the_check_both_ways(aiohttp_server, http):
     gateway = await aiohttp_server(engine_app("gateway"))
     marked = await Locality((), http).check(Provider("p", "P", str(gateway.make_url("/v1")), local=True))
-    assert marked.local and marked.why == "Local: marked local in .env"
+    assert marked.local and marked.why == "本地：在 .env 中标记为本地"
     far = await Locality((), http, resolver=dns({})).check(Provider("p", "P", "http://far/v1", local=True))
     assert far.local and far.endpoint is None  # declared local even where the name doesn't resolve here
 
     ollama = await aiohttp_server(engine_app("ollama"))
     unmarked = await Locality((), http).check(Provider("p", "P", str(ollama.make_url("/v1")), local=False))
-    assert not unmarked.local and unmarked.why == "Not local: marked not local in .env"
+    assert not unmarked.local and unmarked.why == "非本地：在 .env 中标记为非本地"
 
 
 def test_provider_local_is_read_from_env(tmp_path):
@@ -227,7 +227,7 @@ def test_provider_local_is_read_from_env(tmp_path):
            "PROVIDER_PLAIN_URL": "http://127.0.0.1:11434/v1"}
     by_id = {p.id: p.local for p in load(tmp_path / "none.env", env).providers}
     assert by_id == {"gpu": True, "proxy": False, "plain": None}
-    with pytest.raises(ConfigError, match="PROVIDER_GPU_LOCAL takes true or false"):
+    with pytest.raises(ConfigError, match="PROVIDER_GPU_LOCAL 只能填 true 或 false"):
         load(tmp_path / "none.env", {"PROVIDER_GPU_URL": "http://gpu-box/v1", "PROVIDER_GPU_LOCAL": "maybe"})
 
 
@@ -247,9 +247,9 @@ async def test_config_never_waits_on_a_check(tmp_path, client_for, monkeypatch):
     started = time.monotonic()
     body = await (await client.get("/api/config")).json()
     assert time.monotonic() - started < 2
-    assert body["providers"][0]["checking"] is True and body["providers"][0]["why"] == "Checking…"
+    assert body["providers"][0]["checking"] is True and body["providers"][0]["why"] == "检查中…"
     assert body["models"] == [{"id": "slow/m", "provider": "slow", "provider_name": "Slow", "model": "m",
-                               "local": False, "why": "Checking…"}]
+                               "local": False, "why": "检查中…"}]
     stuck.set()
 
 

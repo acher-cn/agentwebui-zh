@@ -18,10 +18,10 @@ function Versions({ chat, message, disabled }) {
   if (siblings.length < 2) return null;
   const at = siblings.indexOf(message.id);
   const go = (i) => showVersion(chat.id, siblings[i]);
-  return html`<span class="versions" aria-label=${`Version ${at + 1} of ${siblings.length}`}>
-    <button class="ib" aria-label="Previous version" disabled=${disabled || at <= 0} onClick=${() => go(at - 1)}><${Icon} name="chevron-left" size=${14} /></button>
+  return html`<span class="versions" aria-label=${`第 ${at + 1} 个版本，共 ${siblings.length} 个`}>
+    <button class="ib" aria-label="上一个版本" disabled=${disabled || at <= 0} onClick=${() => go(at - 1)}><${Icon} name="chevron-left" size=${14} /></button>
     <span class="meta">${at + 1} / ${siblings.length}</span>
-    <button class="ib" aria-label="Next version" disabled=${disabled || at >= siblings.length - 1} onClick=${() => go(at + 1)}><${Icon} name="chevron-right" size=${14} /></button>
+    <button class="ib" aria-label="下一个版本" disabled=${disabled || at >= siblings.length - 1} onClick=${() => go(at + 1)}><${Icon} name="chevron-right" size=${14} /></button>
   </span>`;
 }
 
@@ -31,10 +31,10 @@ export function Attachments({ files, onRemove, busy = [] }) {
     ${files.map((f) => html`<span class="att" key=${f.id} title=${`${f.name} · ${size(f.size)}`}>
       ${isImage(f.mime) ? html`<img src=${fileUrl(f.id)} alt="" />` : html`<span class="att-ico"><${Icon} name="file-text" size=${15} /></span>`}
       <span class="att-t"><span>${f.name}</span><span class="meta">${size(f.size)}</span></span>
-      ${onRemove ? html`<button class="ib" aria-label=${`Remove ${f.name}`} onClick=${() => onRemove(f.id)}><${Icon} name="close" size=${13} /></button>`
-        : html`<a class="ib" href=${fileUrl(f.id, true)} aria-label=${`Download ${f.name}`} download=${f.name}><${Icon} name="download" size=${14} /></a>`}
+      ${onRemove ? html`<button class="ib" aria-label=${`移除 ${f.name}`} onClick=${() => onRemove(f.id)}><${Icon} name="close" size=${13} /></button>`
+        : html`<a class="ib" href=${fileUrl(f.id, true)} aria-label=${`下载 ${f.name}`} download=${f.name}><${Icon} name="download" size=${14} /></a>`}
     </span>`)}
-    ${busy.map((name) => html`<span class="att" key=${`busy-${name}`}><span class="att-ico"><span class="spinner"></span></span><span class="att-t"><span>${name}</span><span class="meta">Uploading…</span></span></span>`)}
+    ${busy.map((name) => html`<span class="att" key=${`busy-${name}`}><span class="att-ico"><span class="spinner"></span></span><span class="att-t"><span>${name}</span><span class="meta">上传中…</span></span></span>`)}
   </div>`;
 }
 
@@ -56,11 +56,11 @@ export function UserMessage({ chat, message, running }) {
       await send(text.trim(), { files, edit: message.id });
     };
     return html`<div class="msg-user"><div class="edit-box">
-      <label class="sr" for=${`edit-${message.id}`}>Edit your message</label>
+      <label class="sr" for=${`edit-${message.id}`}>编辑你的消息</label>
       <textarea id=${`edit-${message.id}`} class="bare" rows="3" value=${text} onInput=${(e) => setText(e.target.value)} ref=${box}
         onKeyDown=${(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); save(); } if (e.key === 'Escape') { e.stopPropagation(); setEditing(false); } }}></textarea>
-      <div class="edit-foot"><span class="meta">The reply below is kept as an earlier version.</span><span style="flex: 1"></span>
-        <button class="btn btn-g btn-sm" onClick=${() => setEditing(false)}>Cancel</button><button class="btn btn-p btn-sm" onClick=${save} disabled=${!text.trim()}>Send</button></div>
+      <div class="edit-foot"><span class="meta">下面的回复会保留为旧版本。</span><span style="flex: 1"></span>
+        <button class="btn btn-g btn-sm" onClick=${() => setEditing(false)}>取消</button><button class="btn btn-p btn-sm" onClick=${save} disabled=${!text.trim()}>发送</button></div>
     </div></div>`;
   }
   return html`<div class="msg-user">
@@ -68,8 +68,8 @@ export function UserMessage({ chat, message, running }) {
     ${message.content && html`<div class="bubble">${message.content}</div>`}
     <div class="msg-user-actions">
       <${Versions} chat=${chat} message=${message} disabled=${running} />
-      <button class="ib" aria-label="Copy message" title="Copy" style="width: 28px; height: 28px" onClick=${() => copyText(message.content)}><${Icon} name="copy" size=${14} /></button>
-      ${canEdit && html`<button class="ib" aria-label="Edit message" title="Edit" style="width: 28px; height: 28px" onClick=${() => { setText(message.content); setEditing(true); }}><${Icon} name="edit" size=${14} /></button>`}
+      <button class="ib" aria-label="复制消息" title="复制" style="width: 28px; height: 28px" onClick=${() => copyText(message.content)}><${Icon} name="copy" size=${14} /></button>
+      ${canEdit && html`<button class="ib" aria-label="编辑消息" title="编辑" style="width: 28px; height: 28px" onClick=${() => { setText(message.content); setEditing(true); }}><${Icon} name="edit" size=${14} /></button>`}
     </div>
   </div>`;
 }
@@ -91,7 +91,7 @@ function AgentHead({ chat }) {
   const info = describeTarget(`agent:${chat.target}`);
   return html`<div class="agent-head"><${Logo} name=${agentLogo(info?.agent)} tile size=${24} radius=${7} fallback=${AGENT_GRADIENT} icon="agent" iconSize=${14} />
     <span style="font-weight: 500">${info?.name || chat.target}</span>
-    <span style="color: var(--tx-3)">external agent · in ${basename(chat.cwd)}</span></div>`;
+    <span style="color: var(--tx-3)">外部智能体 · 在 ${basename(chat.cwd)} 里</span></div>`;
 }
 
 // One assistant reply: saved (message) or streaming (live).
@@ -119,11 +119,11 @@ export function Reply({ chat, message, live, last }) {
       })}
       ${running && html`<${Working} parts=${parts} chat=${chat} live=${live} />`}
       ${error && html`<${Failure} chat=${chat} error=${error} last=${last} />`}
-      ${stopped && html`<div class="stopped"><span class="stopped-pill"><span></span>Stopped</span>
-        ${last && html`<button class="btn" onClick=${() => send('Continue.')}>Continue</button>
-        <button class="btn btn-g" onClick=${() => retry(chat.id)}>Regenerate</button>`}</div>`}
-      ${cutOff && last && html`<div class="stopped"><span class="stopped-pill"><span></span>Cut off at the length limit</span>
-        <button class="btn" onClick=${() => send('Continue exactly where you stopped.')}>Continue</button></div>`}
+      ${stopped && html`<div class="stopped"><span class="stopped-pill"><span></span>已停止</span>
+        ${last && html`<button class="btn" onClick=${() => send('继续。')}>继续</button>
+        <button class="btn btn-g" onClick=${() => retry(chat.id)}>重新生成</button>`}</div>`}
+      ${cutOff && last && html`<div class="stopped"><span class="stopped-pill"><span></span>因长度上限被截断</span>
+        <button class="btn" onClick=${() => send('从刚才停下的地方接着写。')}>继续</button></div>`}
       ${!running && message && !error && html`<${Actions} chat=${chat} message=${message} last=${last} />`}
     </div>
   </div>`;
@@ -145,7 +145,7 @@ function Steps({ steps, render }) {
   const [open, setOpen] = useState(false);
   const tools = steps.filter((s) => s.part.type === 'tool').length;
   const thoughts = steps.length - tools;
-  const label = [thoughts && 'Thinking', tools && (tools === 1 ? '1 tool call' : `${tools} tool calls`)].filter(Boolean).join(' · ');
+  const label = [thoughts && '思考', tools && `${tools} 次工具调用`].filter(Boolean).join(' · ');
   return html`<div class="blk">
     <button class="bh" aria-expanded=${open} onClick=${() => setOpen(!open)}>
       <${Icon} name="chevron-right" class="chev" /><span class="g">${label}</span>
@@ -208,12 +208,12 @@ function Code({ lang, code, canSave, chat, name }) {
   return html`<div class="codeblock">
     <div class="ch"><span><span class="lang">${name || lang || 'text'}</span></span>
       <span style="display: flex; gap: 2px">
-        ${previewable && html`<button class="btn" aria-pressed=${preview} onClick=${() => setPreview(!preview)}><${Icon} name=${preview ? 'workspace' : 'eye'} />${preview ? 'Code' : 'Preview'}</button>`}
-        ${canSave && html`<button class="btn hide-sm" onClick=${() => store.set({ overlay: { type: 'save', content: code, name: name || `snippet.${extFor(lang)}`, folder: chat?.cwd } })}><${Icon} name="save" />Save to workspace</button>`}
-        <button class="btn" onClick=${() => saveFile(name || `snippet.${extFor(lang)}`, code)} aria-label="Download"><${Icon} name="download" /></button>
-        <button class="btn" onClick=${() => copyText(code)}><${Icon} name="copy" />Copy</button>
+        ${previewable && html`<button class="btn" aria-pressed=${preview} onClick=${() => setPreview(!preview)}><${Icon} name=${preview ? 'workspace' : 'eye'} />${preview ? '代码' : '预览'}</button>`}
+        ${canSave && html`<button class="btn hide-sm" onClick=${() => store.set({ overlay: { type: 'save', content: code, name: name || `snippet.${extFor(lang)}`, folder: chat?.cwd } })}><${Icon} name="save" />保存到工作区</button>`}
+        <button class="btn" onClick=${() => saveFile(name || `snippet.${extFor(lang)}`, code)} aria-label="下载"><${Icon} name="download" /></button>
+        <button class="btn" onClick=${() => copyText(code)}><${Icon} name="copy" />复制</button>
       </span></div>
-    ${preview ? html`<iframe class="code-preview" sandbox="allow-scripts" title="Preview" srcdoc=${code}></iframe>`
+    ${preview ? html`<iframe class="code-preview" sandbox="allow-scripts" title="预览" srcdoc=${code}></iframe>`
       : html`<pre><code dangerouslySetInnerHTML=${{ __html: highlighted }}></code></pre>`}
   </div>`;
 }
@@ -236,17 +236,17 @@ export function FileCard({ name, mime, size: bytes, url, download, path, text, c
   const inFiles = path && store.get().config?.roots?.length;
   const save = () => (text != null ? saveFile(name, text, mime) : null);
   return html`<div class="filecard">
-    ${kind === 'image' && href && html`<button class="fc-image" onClick=${() => store.set({ overlay: { type: 'image', src: href, alt: name } })} aria-label=${`Open ${name}`}>
+    ${kind === 'image' && href && html`<button class="fc-image" onClick=${() => store.set({ overlay: { type: 'image', src: href, alt: name } })} aria-label=${`打开 ${name}`}>
       <img src=${href} alt=${name} loading="lazy" /></button>`}
     ${kind === 'audio' && href && html`<audio controls src=${href} style="width: 100%"></audio>`}
     ${kind === 'video' && href && html`<video controls src=${href} style="width: 100%; border-radius: 8px"></video>`}
     <div class="fc-row">
       <span class="ico"><${Icon} name=${kind === 'image' ? 'image' : kind === 'file' ? 'file-text' : 'play'} /></span>
       <span class="fc-t"><span>${name}</span><span class="meta">${[mime && mime.split(';')[0], bytes != null && size(bytes), path && relTo(path, chat?.cwd || '') !== name && relTo(path, chat?.cwd || '')].filter(Boolean).join(' · ')}</span></span>
-      ${inFiles && html`<button class="btn btn-g btn-sm hide-sm" onClick=${() => navigate(`#/files?file=${encodeURIComponent(path)}`)}><${Icon} name="folder-open" size=${14} />Show in files</button>`}
-      ${href && kind === 'file' && text == null && html`<a class="btn btn-g btn-sm" href=${href} target="_blank" rel="noopener">Open</a>`}
-      ${text != null ? html`<button class="btn btn-sm" onClick=${save}><${Icon} name="download" size=${14} />Download</button>`
-        : html`<a class="btn btn-sm" href=${download || href} download=${name}><${Icon} name="download" size=${14} />Download</a>`}
+      ${inFiles && html`<button class="btn btn-g btn-sm hide-sm" onClick=${() => navigate(`#/files?file=${encodeURIComponent(path)}`)}><${Icon} name="folder-open" size=${14} />在文件中显示</button>`}
+      ${href && kind === 'file' && text == null && html`<a class="btn btn-g btn-sm" href=${href} target="_blank" rel="noopener">打开</a>`}
+      ${text != null ? html`<button class="btn btn-sm" onClick=${save}><${Icon} name="download" size=${14} />下载</button>`
+        : html`<a class="btn btn-sm" href=${download || href} download=${name}><${Icon} name="download" size=${14} />下载</a>`}
     </div>
   </div>`;
 }
@@ -256,21 +256,21 @@ function Outputs({ paths, chat }) {
   const images = paths.filter((p) => /\.(png|jpe?g|gif|webp|svg|avif)$/i.test(p));
   const roots = useStore((s) => s.config?.roots || []);
   return html`<div class="blk">
-    <div class="bh" style="cursor: default"><${Icon} name="folder" style="color: var(--tx-3)" /><span class="g">${paths.length === 1 ? 'Changed 1 file' : `Changed ${paths.length} files`}</span>
-      ${roots.length > 0 && html`<button class="btn btn-g btn-sm" onClick=${() => navigate(`#/files?path=${encodeURIComponent(chat.cwd)}`)}>Open folder</button>`}</div>
+    <div class="bh" style="cursor: default"><${Icon} name="folder" style="color: var(--tx-3)" /><span class="g">${`改动了 ${paths.length} 个文件`}</span>
+      ${roots.length > 0 && html`<button class="btn btn-g btn-sm" onClick=${() => navigate(`#/files?path=${encodeURIComponent(chat.cwd)}`)}>打开文件夹</button>`}</div>
     ${images.length > 0 && html`<div class="out-images">${images.slice(0, 6).map((p) => html`<button key=${p} class="fc-image small" onClick=${() => store.set({ overlay: { type: 'image', src: localUrl(chat, p), alt: basename(p) } })}>
       <img src=${localUrl(chat, p)} alt=${basename(p)} loading="lazy" /></button>`)}</div>`}
     ${paths.map((p) => html`<div class="out-row" key=${p}>
       <${Icon} name="file" size=${14} style="color: var(--tx-3)" /><span class="mono g" title=${p}>${relTo(p, chat.cwd)}</span>
-      ${roots.length > 0 && html`<button class="btn btn-g btn-sm hide-sm" onClick=${() => navigate(`#/files?file=${encodeURIComponent(p)}`)}>View</button>`}
-      <a class="btn btn-g btn-sm" href=${localUrl(chat, p, true)} download=${basename(p)} aria-label=${`Download ${basename(p)}`}><${Icon} name="download" size=${14} /></a>
+      ${roots.length > 0 && html`<button class="btn btn-g btn-sm hide-sm" onClick=${() => navigate(`#/files?file=${encodeURIComponent(p)}`)}>查看</button>`}
+      <a class="btn btn-g btn-sm" href=${localUrl(chat, p, true)} download=${basename(p)} aria-label=${`下载 ${basename(p)}`}><${Icon} name="download" size=${14} /></a>
     </div>`)}
   </div>`;
 }
 
 function Reasoning({ part, live }) {
   const [open, setOpen] = useState(false);
-  const label = live ? 'Thinking…' : part.seconds != null ? `Thought for ${secs(part.seconds)}` : 'Thought';
+  const label = live ? '思考中…' : part.seconds != null ? `思考了 ${secs(part.seconds)}` : '思考过程';
   const summary = (part.text.split('\n').find((l) => l.trim()) || '').slice(0, 120);
   return html`<div class="blk">
     <button class="bh" aria-expanded=${open} onClick=${() => setOpen(!open)}>
@@ -284,15 +284,15 @@ function Reasoning({ part, live }) {
 function Status({ status }) {
   if (status === 'completed') return html`<span class="st ok"><${Icon} name="check" /></span>`;
   if (status === 'failed') return html`<span class="st err"><${Icon} name="close" /></span>`;
-  if (status === 'in_progress') return html`<span class="st run" aria-label="Running"></span>`;
-  return html`<span class="st wait" aria-label="Waiting"></span>`;
+  if (status === 'in_progress') return html`<span class="st run" aria-label="运行中"></span>`;
+  return html`<span class="st wait" aria-label="等待中"></span>`;
 }
 
 function Plan({ part }) {
   const done = part.items.filter((i) => i.status === 'completed').length;
   return html`<div class="blk">
     <div style="display: flex; align-items: center; gap: 8px; padding: 10px 12px 2px; font-size: 12px; color: var(--tx-3)">
-      <${Icon} name="plan" size=${14} /><span style="flex: 1; font-weight: 500">Plan</span><span>${done} of ${part.items.length} done</span></div>
+      <${Icon} name="plan" size=${14} /><span style="flex: 1; font-weight: 500">计划</span><span>已完成 ${done} / ${part.items.length}</span></div>
     <ul class="tasks">${part.items.map((item, i) => html`<li key=${i} class=${item.status === 'completed' ? 'done' : item.status === 'in_progress' ? 'act' : ''}>
       <${Status} status=${item.status} />${item.text}</li>`)}</ul>
   </div>`;
@@ -311,7 +311,7 @@ function ToolCall({ part }) {
       <${Icon} name="chevron-right" class="chev" style=${hasBody ? '' : 'visibility: hidden'} />
       <${Status} status=${part.status} />
       ${part.kind && html`<span class="tn">${part.kind}</span>`}
-      <span class=${cx('g', running && 'shim')}>${part.title || 'Tool call'}</span>
+      <span class=${cx('g', running && 'shim')}>${part.title || '工具调用'}</span>
       ${part.diffs.length > 0 && html`<span class="meta" style="color: var(--ok)">+${added}</span><span class="meta" style="color: var(--bad)">−${removed}</span>`}
       ${part.seconds != null && html`<span class="meta">${secs(part.seconds)}</span>`}
     </button>
@@ -363,16 +363,16 @@ export function Diff({ diff, head = true }) {
 
 // Paths inside the chat's folder read better relative to it.
 const rel = (text, cwd) => (cwd && typeof text === 'string' ? text.split(`${cwd}/`).join('') : text);
-const ANSWERED = { allow_once: 'Allowed once', allow_always: 'Always allowed', reject_once: 'Denied', reject_always: 'Always denied' };
+const ANSWERED = { allow_once: '已允许一次', allow_always: '已始终允许', reject_once: '已拒绝', reject_always: '已始终拒绝' };
 
 function Permission({ part, chat, more }) {
-  const agent = describeTarget(`agent:${chat.target}`)?.name || 'The agent';
+  const agent = describeTarget(`agent:${chat.target}`)?.name || '智能体';
   if (part.state !== 'waiting') {
     const allowed = part.answer_kind?.startsWith('allow');
-    const said = ANSWERED[part.answer_kind] || part.answer_name || 'Denied';
+    const said = ANSWERED[part.answer_kind] || part.answer_name || '已拒绝';
     const label = part.state === 'answered'
-      ? (allowed ? said : `${said}. ${agent} will find another way or ask you.`)
-      : part.state === 'expired' ? 'No answer in time, so it was not allowed' : 'Cancelled';
+      ? (allowed ? said : `${said}。${agent} 会换个办法，或再来问你。`)
+      : part.state === 'expired' ? '超时未答复，因此未获允许' : '已取消';
     return html`<div class="blk"><div class="bh">
       <span class=${cx('st', allowed ? 'ok' : part.state === 'answered' ? 'err' : 'wait')}>${part.state === 'answered' && html`<${Icon} name=${allowed ? 'check' : 'close'} />`}</span>
       <span class="g" style="color: var(--tx-2)">${label}${allowed && part.input ? html` · <span class="mono" style="font-size: 12px">${rel(part.input, chat.cwd)}</span>` : ''}${allowed && !part.input ? ` · ${part.title}` : ''}</span>
@@ -380,7 +380,7 @@ function Permission({ part, chat, more }) {
   }
   const command = part.kind === 'execute';
   const danger = part.kind === 'delete';
-  const question = command ? `Allow ${agent} to run a command?` : `Allow ${agent} to ${part.title.charAt(0).toLowerCase()}${part.title.slice(1)}?`;
+  const question = command ? `允许 ${agent} 运行命令吗？` : `允许 ${agent} 执行「${part.title}」吗？`;
   const order = { allow_once: 0, allow_always: 1, reject_once: 2, reject_always: 3 };
   const options = part.options.slice().sort((x, y) => (order[x.kind] ?? 9) - (order[y.kind] ?? 9));
   return html`<div class="perm" role="alertdialog" aria-labelledby=${`q-${part.id}`} style=${danger ? 'border-color: color-mix(in srgb, var(--bad) 35%, transparent)' : ''}>
@@ -390,7 +390,7 @@ function Permission({ part, chat, more }) {
         <div id=${`q-${part.id}`} style="font-size: 14px; font-weight: 600">${question}</div>
         ${command && part.title && part.title !== part.input && html`<div style="font-size: 13px; color: var(--tx-2); margin-top: 2px">${part.title}</div>`}
         ${part.input && html`<div class="cmd">${command && html`<span style="color: var(--tx-3)">$ </span>`}${rel(part.input, chat.cwd)}</div>`}
-        <div class="perm-notes"><span><${Icon} name="folder" size=${13} />In ${basename(chat.cwd)}</span><span><${Icon} name="waiting" size=${13} />Not allowed after 10 min without an answer</span></div>
+        <div class="perm-notes"><span><${Icon} name="folder" size=${13} />在 ${basename(chat.cwd)} 中</span><span><${Icon} name="waiting" size=${13} />10 分钟内不答复将不予允许</span></div>
       </div>
     </div>
     <div class="bot">
@@ -398,7 +398,7 @@ function Permission({ part, chat, more }) {
         onClick=${() => answer(chat.id, part.id, o.id)} data-autofocus=${i === 0 ? '1' : undefined}>
         ${o.name}</button>`)}
       <span style="flex: 1"></span>
-      ${more > 0 && html`<span style="font-size: 12px; color: var(--tx-3)">${more} more waiting</span>`}
+      ${more > 0 && html`<span style="font-size: 12px; color: var(--tx-3)">还有 ${more} 个在等待</span>`}
     </div>
   </div>`;
 }
@@ -410,15 +410,15 @@ function Working({ parts, chat, live }) {
   const last = parts[parts.length - 1];
   const tool = [...parts].reverse().find((p) => p.type === 'tool' && (p.status === 'in_progress' || p.status === 'pending'));
   if (!parts.length && chat.kind === 'model') {
-    return html`<div class="typing" aria-label="Writing a reply"><span class="dot"></span><span class="dot" style="animation-delay: .2s"></span><span class="dot" style="animation-delay: .4s"></span></div>`;
+    return html`<div class="typing" aria-label="正在写回复"><span class="dot"></span><span class="dot" style="animation-delay: .2s"></span><span class="dot" style="animation-delay: .4s"></span></div>`;
   }
   if (last && last.type === 'text') return null;
-  const label = tool ? `${tool.title || 'Working'}…` : last?.type === 'thought' ? 'Thinking…' : chat.kind === 'agent' && !parts.length ? 'Starting the agent…' : 'Working…';
+  const label = tool ? `${tool.title || '工作中'}…` : last?.type === 'thought' ? '思考中…' : chat.kind === 'agent' && !parts.length ? '正在启动智能体…' : '工作中…';
   const elapsed = live.sentAt ? Math.round((now - live.sentAt) / 1000) : null;
   return html`<div class="blk status-line"><div class="bh">
     <span class="st run" aria-hidden="true"></span><span class="g shim">${label}</span>
     ${elapsed != null && html`<span class="meta">${elapsed} s</span>`}
-    <button class="btn btn-g btn-sm" onClick=${() => api(`/api/chats/${chat.id}/cancel`, { method: 'POST' }).catch((e) => toast(e.message))}>Stop<span class="kbd">Esc</span></button>
+    <button class="btn btn-g btn-sm" onClick=${() => api(`/api/chats/${chat.id}/cancel`, { method: 'POST' }).catch((e) => toast(e.message))}>停止<span class="kbd">Esc</span></button>
   </div></div>`;
 }
 
@@ -429,12 +429,12 @@ function Failure({ chat, error, last }) {
   return html`<div role="alert" class="failure">
     <${Icon} name="error" style="color: var(--bad); margin-top: 2px" />
     <div style="flex: 1; min-width: 0; font-size: 13.5px; line-height: 1.5">
-      <div style="font-weight: 500">${name || 'The model'} stopped answering</div>
-      <div style="color: var(--tx-2); overflow-wrap: anywhere">${details ? error : short} The text so far is kept.</div>
+      <div style="font-weight: 500">${name || '模型'} 停止了回复</div>
+      <div style="color: var(--tx-2); overflow-wrap: anywhere">${details ? error : short} 已生成的内容已保留。</div>
       ${last && html`<div style="display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap">
-        <button class="btn" onClick=${() => retry(chat.id)}>Retry</button>
-        ${chat.kind === 'model' && html`<button class="btn btn-g" onClick=${() => openPicker({ value: `model:${chat.target}`, chat, onPick: async (t) => { await switchModel(chat.id, t); retry(chat.id); } })}>Try another model</button>`}
-        ${error.length > 160 && html`<button class="btn btn-g" onClick=${() => setDetails(!details)}>${details ? 'Less' : 'Details'}</button>`}
+        <button class="btn" onClick=${() => retry(chat.id)}>重试</button>
+        ${chat.kind === 'model' && html`<button class="btn btn-g" onClick=${() => openPicker({ value: `model:${chat.target}`, chat, onPick: async (t) => { await switchModel(chat.id, t); retry(chat.id); } })}>换个模型试试</button>`}
+        ${error.length > 160 && html`<button class="btn btn-g" onClick=${() => setDetails(!details)}>${details ? '收起' : '详情'}</button>`}
       </div>`}
     </div>
   </div>`;
@@ -444,7 +444,7 @@ async function branchFrom(chat, message) {
   try {
     const copy = await api(`/api/chats/${chat.id}/clone`, { method: 'POST', body: { upto: message.id } });
     navigate(`#/c/${copy.id}`);
-    toast('Branched into a new chat. The original is unchanged.');
+    toast('已分支到新对话，原对话不变。');
   } catch (e) { toast(e.message); }
 }
 
@@ -459,25 +459,25 @@ function Actions({ chat, message, last }) {
   const info = [who, tokens != null && `${tokens} tokens`, meta.seconds != null && secs(meta.seconds)].filter(Boolean).join(' · ');
   return html`<div class="msg-actions">
     <${Versions} chat=${chat} message=${message} />
-    <button class="ib" aria-label="Copy" title="Copy" onClick=${() => copyText(message.content)}><${Icon} name="copy" /></button>
-    ${canSpeak && html`<button class=${cx('ib', reading && 'on')} aria-label="Read aloud" title="Read aloud" aria-pressed=${reading} onClick=${() => setReading(!reading)}><${Icon} name="volume" /></button>`}
-    <button class=${cx('ib', vote === 'up' && 'on')} aria-label="Good reply" title="Good reply" aria-pressed=${vote === 'up'} onClick=${() => setVote(vote === 'up' ? null : 'up')}><${Icon} name="thumb-up" /></button>
-    <button class=${cx('ib', vote === 'down' && 'on')} aria-label="Bad reply" title="Bad reply" aria-pressed=${vote === 'down'} onClick=${() => setVote(vote === 'down' ? null : 'down')}><${Icon} name="thumb-up" style="transform: rotate(180deg)" /></button>
-    ${last && html`<button class="btn regen" ref=${regen.ref} title="Regenerate, or pick another model" aria-haspopup="menu" onClick=${regen.toggle}>
+    <button class="ib" aria-label="复制" title="复制" onClick=${() => copyText(message.content)}><${Icon} name="copy" /></button>
+    ${canSpeak && html`<button class=${cx('ib', reading && 'on')} aria-label="朗读" title="朗读" aria-pressed=${reading} onClick=${() => setReading(!reading)}><${Icon} name="volume" /></button>`}
+    <button class=${cx('ib', vote === 'up' && 'on')} aria-label="回复不错" title="回复不错" aria-pressed=${vote === 'up'} onClick=${() => setVote(vote === 'up' ? null : 'up')}><${Icon} name="thumb-up" /></button>
+    <button class=${cx('ib', vote === 'down' && 'on')} aria-label="回复不好" title="回复不好" aria-pressed=${vote === 'down'} onClick=${() => setVote(vote === 'down' ? null : 'down')}><${Icon} name="thumb-up" style="transform: rotate(180deg)" /></button>
+    ${last && html`<button class="btn regen" ref=${regen.ref} title="重新生成，或换个模型" aria-haspopup="menu" onClick=${regen.toggle}>
       <${Icon} name="regenerate" /><${Icon} name="chevron-down" size=${13} /></button>`}
-    ${!chat.temporary && html`<button class="ib" aria-label="Branch in a new chat" title="Branch in a new chat" onClick=${() => branchFrom(chat, message)}><${Icon} name="branch" /></button>`}
-    <button class="ib" aria-label="More" ref=${more.ref} aria-haspopup="menu" onClick=${more.toggle}><${Icon} name="more" /></button>
+    ${!chat.temporary && html`<button class="ib" aria-label="在新对话中分支" title="在新对话中分支" onClick=${() => branchFrom(chat, message)}><${Icon} name="branch" /></button>`}
+    <button class="ib" aria-label="更多" ref=${more.ref} aria-haspopup="menu" onClick=${more.toggle}><${Icon} name="more" /></button>
     <span class="msg-meta">${info}</span>
     ${reading && html`<${ReadAloud} text=${message.content} onClose=${() => setReading(false)} />`}
-    ${regen.open && html`<${Menu} anchor=${regen.ref} onClose=${regen.close} label="Regenerate" width=${240}>
-      <${MenuItem} icon="regenerate" onClick=${() => retry(chat.id)}>Try again<//>
-      ${chat.kind === 'model' && html`<${MenuItem} icon="model" onClick=${() => openPicker({ value: `model:${chat.target}`, chat, onPick: async (t) => { await switchModel(chat.id, t); retry(chat.id); } })}>Try another model…<//>`}
+    ${regen.open && html`<${Menu} anchor=${regen.ref} onClose=${regen.close} label="重新生成" width=${240}>
+      <${MenuItem} icon="regenerate" onClick=${() => retry(chat.id)}>再试一次<//>
+      ${chat.kind === 'model' && html`<${MenuItem} icon="model" onClick=${() => openPicker({ value: `model:${chat.target}`, chat, onPick: async (t) => { await switchModel(chat.id, t); retry(chat.id); } })}>换个模型试试…<//>`}
     <//>`}
-    ${more.open && html`<${Menu} anchor=${more.ref} onClose=${more.close} label="More" width=${230}>
-      <${MenuItem} icon="copy" onClick=${() => copyText(message.content)}>Copy as Markdown<//>
-      <${MenuItem} icon="download" onClick=${() => saveFile('reply.md', message.content, 'text/markdown')}>Download as Markdown<//>
+    ${more.open && html`<${Menu} anchor=${more.ref} onClose=${more.close} label="更多" width=${230}>
+      <${MenuItem} icon="copy" onClick=${() => copyText(message.content)}>复制为 Markdown<//>
+      <${MenuItem} icon="download" onClick=${() => saveFile('reply.md', message.content, 'text/markdown')}>下载为 Markdown<//>
       <${MenuSep} />
-      <${MenuItem} icon="info" onClick=${() => copyText(JSON.stringify(message.meta, null, 2))}>Copy reply details<//>
+      <${MenuItem} icon="info" onClick=${() => copyText(JSON.stringify(message.meta, null, 2))}>复制回复详情<//>
     <//>`}
   </div>`;
 }

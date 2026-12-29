@@ -2,7 +2,7 @@
 // recognition and speech synthesis. Nothing is sent to the server but the words; audio never leaves the browser.
 import { html, useState, useEffect, useRef, store, useStore, cx, toast } from './lib.js';
 import { Icon } from './icons.js';
-import { answer, stop as stopReply } from './actions.js';
+import { stop as stopReply } from './actions.js';
 
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 export const canDictate = !!Recognition;
@@ -91,8 +91,7 @@ export function ReadAloud({ text, onClose }) {
   </div>`;
 }
 
-// Hands-free voice mode: listen → send → read the reply → listen. Works with any model or agent; a model that
-// isn't realtime simply answers with a short delay.
+// Hands-free voice mode: listen → send → read the reply → listen.
 export function VoiceMode({ onSend, target, onClose }) {
   const chat = useStore((s) => s.chat);
   const live = useStore((s) => (s.chat ? s.live[s.chat.id] : null));
@@ -127,28 +126,12 @@ export function VoiceMode({ onSend, target, onClose }) {
       const text = final.trim();
       if (phaseRef.current !== 'listening') return;
       if (!text) { setTimeout(() => phaseRef.current === 'listening' && listen(), 250); return; }
-      // A no wins over a yes, so "do not allow that" denies.
-      if (waitingPart() && /\b(deny|no|nope|nah|not|never|reject|refuse|decline|stop|cancel|dont|wont|cant|cannot)\b|n['’]t\b|拒绝|不要|不行|不允许|不可以|取消|停止/.test(text)) { approve(false); return; }
-      if (waitingPart() && /\b(allow|yes|approve|okay|ok)\b|允许|同意|可以|好的|批准/.test(text)) { approve(true); return; }
       setPhase('thinking');
       setSaid('');
       onSend(text);
     };
     try { r.start(); rec.current = r; setHeard(''); } catch { /* already listening */ }
   };
-  const waitingPart = () => {
-    const l = store.get().chat ? store.get().live[store.get().chat.id] : null;
-    return l?.parts?.find((p) => p.type === 'permission' && p.state === 'waiting');
-  };
-  const approve = (yes) => {
-    const part = waitingPart();
-    const c = store.get().chat;
-    if (!part || !c) return;
-    const option = part.options.find((o) => (yes ? o.kind === 'allow_once' : o.kind.startsWith('reject'))) || part.options[yes ? 0 : part.options.length - 1];
-    answer(c.id, part.id, option.id);
-    setPhase('thinking');
-  };
-
   useEffect(() => {
     listen();
     const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); end(); } };
@@ -166,7 +149,6 @@ export function VoiceMode({ onSend, target, onClose }) {
     setPhase('speaking');
     speak(reply.content, { onEnd: () => { if (phaseRef.current === 'speaking') { setPhase('listening'); listen(); } } });
   }, [live?.lastReply?.id, live?.running]);
-  useEffect(() => { if (live?.waiting && phase === 'thinking') { setPhase('listening'); listen(); } }, [live?.waiting]);
 
   const interrupt = () => {
     stopSpeaking();
@@ -178,12 +160,9 @@ export function VoiceMode({ onSend, target, onClose }) {
     if (phase === 'muted') { setPhase('listening'); listen(); }
     else { rec.current?.abort(); stopSpeaking(); setPhase('muted'); }
   };
-  const tool = live?.running && [...(live.parts || [])].reverse().find((p) => p.type === 'tool' && (p.status === 'in_progress' || p.status === 'pending'));
-  const waiting = live?.parts?.find((p) => p.type === 'permission' && p.state === 'waiting');
-  const label = waiting ? '需要批准' : phase === 'listening' ? '正在聆听' : phase === 'thinking' ? (tool ? '正在使用工具' : '正在思考') : phase === 'speaking' ? '正在说话' : phase === 'muted' ? '麦克风已关' : phase === 'blocked' ? '麦克风被阻止' : '语音不可用';
-  const hint = waiting ? `${waiting.title}。说“允许”或“拒绝”，或点按按钮。`
-    : phase === 'listening' ? '正常说话，说完停顿一下。'
-    : phase === 'thinking' ? (tool ? `${tool.title}…` : '开口说话即可打断。')
+  const label = phase === 'listening' ? '正在聆听' : phase === 'thinking' ? '正在思考' : phase === 'speaking' ? '正在说话' : phase === 'muted' ? '麦克风已关' : phase === 'blocked' ? '麦克风被阻止' : '语音不可用';
+  const hint = phase === 'listening' ? '正常说话，说完停顿一下。'
+    : phase === 'thinking' ? '开口说话即可打断。'
     : phase === 'speaking' ? '点暂停按钮或开始说话即可打断。'
     : phase === 'muted' ? '点麦克风按钮继续说话。'
     : phase === 'blocked' ? '请在浏览器地址栏允许使用麦克风后重试。'
@@ -197,7 +176,6 @@ export function VoiceMode({ onSend, target, onClose }) {
     <div class="voice-center">
       <div class=${cx('orb', phase === 'thinking' && 'dim', phase === 'speaking' && 'talk', (phase === 'muted' || phase === 'blocked') && 'off')} aria-hidden="true"></div>
       <div class="voice-state" aria-live="polite"><span>${label}</span><span class="sub">${hint}</span></div>
-      ${waiting && html`<div style="display: flex; gap: 8px"><button class="btn btn-p" onClick=${() => approve(true)}>允许一次</button><button class="btn" onClick=${() => approve(false)}>拒绝</button></div>`}
       ${phase === 'blocked' && html`<button class="btn" onClick=${() => { setPhase('listening'); listen(); }}>重试</button>`}
     </div>
     ${captions && html`<div class="voice-captions">

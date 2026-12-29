@@ -21,7 +21,6 @@ export function Palette({ onClose }) {
   const n = q.trim().toLowerCase();
   const actions = [
     { label: '新建对话', keys: `${mod}N`, icon: 'plus', run: () => newChat() },
-    ...(config?.agents || []).map((a) => ({ label: `用 ${a.name} 新建对话`, icon: 'agent', run: () => newChat(`agent:${a.id}`) })),
     { label: '新建临时对话', icon: 'temporary', run: () => newChat(undefined, { temporary: true }) },
     { label: '新建项目', icon: 'layers', run: () => store.set({ overlay: { type: 'project' } }) },
     ...(config?.roots?.length ? [{ label: '打开文件', icon: 'folder', run: () => navigate('#/files') }] : []),
@@ -32,16 +31,15 @@ export function Palette({ onClose }) {
   ];
   const settings = [
     { label: '对话设置与默认值', icon: 'chat', run: () => navigate('#/settings/chat') },
-    { label: '服务商与智能体', icon: 'plug', run: () => navigate('#/settings/providers') },
     { label: '语音', icon: 'mic', run: () => navigate('#/settings/voice') },
     { label: '通知', icon: 'notification', run: () => navigate('#/settings/notifications') },
-    { label: '工作区与 Git', icon: 'workspace', run: () => navigate('#/settings/workspaces') },
+    { label: '工作区', icon: 'workspace', run: () => navigate('#/settings/workspaces') },
     { label: '外观', icon: 'sun', run: () => navigate('#/settings/appearance') },
     { label: '键盘快捷键', keys: '?', icon: 'key', run: () => store.set({ overlay: { type: 'shortcuts' } }) },
   ];
   const match = (label) => !n || label.toLowerCase().includes(n);
   const chatItems = (found || chats.filter((c) => match(c.title || '新对话')).slice(0, n ? 20 : 6)).map((c) => ({
-    label: c.title || '新对话', hint: c.snippet ? `  ·  ${c.snippet}` : `  ·  ${dayGroup(c.updated_at)}`, icon: c.kind === 'agent' ? 'agent' : 'chat',
+    label: c.title || '新对话', hint: c.snippet ? `  ·  ${c.snippet}` : `  ·  ${dayGroup(c.updated_at)}`, icon: 'chat',
     run: () => navigate(`#/c/${c.id}`),
   }));
   const sections = [

@@ -18,7 +18,7 @@ export async function api(path, { method = 'GET', body, raw = false } = {}) {
   try {
     response = await fetch(path, init);
   } catch {
-    throw new ApiError(0, '无法连接服务器，请确认它正在运行。');
+    throw new ApiError(0, '连接失败，请稍后重试。');
   }
   if (response.status === 401) {
     store.set({ signedIn: false });
@@ -26,7 +26,7 @@ export async function api(path, { method = 'GET', body, raw = false } = {}) {
   }
   if (!response.ok) {
     const data = await response.json().catch(() => ({}));
-    throw new ApiError(response.status, data.error || `服务器返回了 ${response.status}。`);
+    throw new ApiError(response.status, data.error || '出错了，请稍后重试。');
   }
   if (raw) return response;
   return response.status === 204 || response.status === 202 ? null : response.json();
@@ -220,16 +220,15 @@ export async function copyText(text) {
   catch { toast('复制失败，请选中文本手动复制。'); }
 }
 
-// A stable gradient for a provider, like the logos in the model picker.
+// A stable gradient for a model, like the logos in the model picker.
 const GRADIENTS = [
   ['#1a73e8', '#8ab4f8'], ['#0f9d58', '#8ad1a6'], ['#6e56cf', '#b3a4ff'], ['#d9480f', '#ffb38a'],
   ['#0e8f7e', '#5fd4c4'], ['#c2255c', '#f783ac'], ['#3f3f46', '#a1a1aa'],
 ];
-export function providerGradient(key, local = false) {
+export function modelGradient(key, local = false) {
   if (local) return 'linear-gradient(135deg, #3f3f46, #a1a1aa)';
   let h = 0;
   for (const ch of String(key)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   const [a, b] = GRADIENTS[h % (GRADIENTS.length - 1)];
   return `linear-gradient(135deg, ${a}, ${b})`;
 }
-export const AGENT_GRADIENT = 'linear-gradient(135deg, #b4541a, #f5b94a)';

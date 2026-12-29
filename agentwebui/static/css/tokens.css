@@ -1,4 +1,4 @@
-/* Design tokens from the AgentWebUI redesign (Foundations board). Screens use these names, never raw hex.
+/* Design tokens. Screens use these names, never raw hex.
    The root element carries `app` plus one theme class (light, graphite, terminal, paper, hc) and an accent class. */
 
 @font-face {
@@ -26,7 +26,6 @@
   --warn: #f5b94a; --warn-soft: rgba(245,185,74,.12);
   --bad: #ff7a7f; --bad-fill: #c4323a; --bad-press: #a8282f; --bad-soft: rgba(255,99,105,.12);
   --info: #8cc8ff; --info-soft: rgba(140,200,255,.1);
-  --agent-own: #6e56cf; --agent-self: #0e8f7e; --agent-unknown: #b4541a;
   --mark: rgba(245,185,74,.28);
   --code: #0b0b0d; --syn-k: #c8b6ff; --syn-s: #9ee6b8; --syn-f: #8cc8ff; --syn-t: #ffb38a;
   --scrim: rgba(0,0,0,.55);
@@ -47,7 +46,6 @@
   --warn: #8a5a00; --warn-soft: rgba(245,185,74,.16);
   --bad: #ce2c31; --bad-fill: #ce2c31; --bad-soft: rgba(206,44,49,.08);
   --info: #0b62b8; --info-soft: rgba(11,98,184,.08);
-  --agent-self: #0b7366; --agent-unknown: #9a4512;
   --mark: rgba(245,185,74,.4);
   --code: #f7f7f8; --syn-k: #6b3fd1; --syn-s: #18794e; --syn-f: #0b62b8; --syn-t: #b5470f;
   --scrim: rgba(24,24,27,.3);
@@ -80,7 +78,6 @@
   --warn: #8a5a00; --warn-soft: rgba(245,185,74,.18);
   --bad: #b4232a; --bad-fill: #c4323a; --bad-press: #a8282f; --bad-soft: rgba(180,35,42,.08);
   --info: #0b62b8; --info-soft: rgba(11,98,184,.08);
-  --agent-self: #0b7366; --agent-unknown: #9a4512;
   --mark: rgba(245,185,74,.4);
   --code: #f1ebdf; --syn-k: #6b3fd1; --syn-s: #18794e; --syn-f: #0b62b8; --syn-t: #b5470f;
   --scrim: rgba(43,36,27,.3);

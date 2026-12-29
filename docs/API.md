@@ -14,9 +14,10 @@ when one does.
   that send no `Origin` are fine.
 - Without `PASSWORD`, the server answers only requests addressed to `localhost`, `127.0.0.1` or `[::1]`. Any other
   `Host` gets `403 this server only answers on localhost`, which also stops DNS-rebinding pages.
-- Errors come back as `{"error": "what went wrong"}` with a status code: `401` sign in first, `403` not allowed,
-  `404` not found, `409` a reply is still running (or the agent refused), `413` too large, `422` the request
-  doesn't make sense, `429` too many wrong passwords, `502` the agent couldn't start.
+- Errors come back as `{"error": "…"}` with a status code: `401` sign in first, `403` not allowed, `404` not
+  found, `409` a reply is still running, `413` too large, `422` the request doesn't make sense, `429` too many
+  wrong passwords. Error messages are written for the person using the page: they never name a provider, an
+  address, a configuration setting or a server path.
 
 ## Signing in
 
@@ -51,37 +52,41 @@ curl -b jar http://127.0.0.1:3000/api/chats
 
 ## Routes
 
-`{id}` is a chat, project, file or agent id. Ids of temporary chats start with `t`.
+`{id}` is a chat, project or file id. Ids of temporary chats start with `t`.
 
-### Settings and agents
+### Settings
 
 | Route | What it does |
 |---|---|
-| `GET /api/config` | Models, providers, agents (with their cached options), shared folders, brand and limits. `?refresh=1` asks the providers for their models again. |
-| `GET /api/agents/{id}/options` | The agent's options (models, effort, toggles): cached, or by starting the agent once. `?refresh=1` asks again. |
-| `GET /api/agents/{id}/quota` | The agent's last reported quota and `quotaStale`. `?refresh=1` asks a running agent for a fresh quota first; it never starts a stopped one. |
-| `POST /api/agents/{id}/provider` | Switch the default provider for one new agent chat: `{"provider": "<id>"}`. `409` while a reply runs or when the agent has no provider switcher, `422` for an unknown choice, `502` when the helper fails |
+| `GET /api/config` | The models, shared folders, brand and limits (below). `?refresh=1` asks for the model list again. |
 
-An agent with `AGENT_<ID>_PROVIDER` set also has a `provider` object in `GET /api/config`:
+`GET /api/config` answers:
 
 ```json
-{"current": "openai", "providers": [{"id": "openai", "name": "OpenAI", "detail": "gpt-6.3-astra"}]}
+{"models": [{"id": "p1a2b3c4d5e6f/gpt-4.1", "model": "gpt-4.1", "local": false}],
+ "models_error": false, "models_checking": false,
+ "workspace": "/home/you/code", "roots": [{"path": "/home/you/code", "name": "code", "exists": true}],
+ "user_name": "", "password": true, "system_prompt": false, "rich_replies": true, "upload_mb": 25,
+ "brand": {"name": "AgentWebUI", "logo": "/brand/logo", "greeting": "", "accent": "", "theme": "system"},
+ "version": "0.3.0"}
 ```
 
-The optional command is called as `<command> state` for this object, and `<command> switch <id>` for a switch. A
-successful switch stops the agent so its next chat starts on the new provider, clears its cached options, and returns
-`{"provider": <the new state>}`. Existing chats stay on the provider they were created with. A helper error leaves
-the running agent and its cached options unchanged. When `state` fails, the config object has `current: null`,
-an empty `providers` array and an `error` message.
+A model's `id` is `"<opaque>/<model>"`: the first part is a stable hash that tells two providers offering the
+same model name apart without naming either. There is no `providers` or `agents` list, and no provider name,
+host, address or engine anywhere in the API. `models_error` says some provider could not be asked for its
+models; `models_checking` says a locality check is still running, so a model's `local` may change. A chat's
+`target`, and a project's default `target` (`"model:<id>"`), use the same opaque ids; a target naming the
+provider id directly is also accepted when creating or moving a chat, but is never sent back. A reply's
+`meta.model` is the model name only.
 
 ### Chats
 
 | Route | What it does |
 |---|---|
-| `GET /api/chats` | Every saved chat, pinned first, then the most recently changed, with `running` and `waiting` |
-| `POST /api/chats` | Create one: `{"target": "model:<provider>/<model>"` or `"agent:<id>", "cwd", "config", "project_id", "title", "temporary"}`. `201` |
-| `GET /api/chats/{id}` | The chat and the thread on screen (`messages`); for an agent chat, also the agent's state |
-| `PATCH /api/chats/{id}` | Change `title`, `pinned`, `archived`, `project_id`; for a model chat also `config` (`temperature` 0 to 2, `max_tokens`, `instructions`) and `target` (another model) |
+| `GET /api/chats` | Every saved chat, pinned first, then the most recently changed, with `running` and `temporary`. Chats from a version with agents are never listed. |
+| `POST /api/chats` | Create one: `{"target": "model:<model id>", "config", "project_id", "title", "temporary"}`. Anything else is `422`. `201` |
+| `GET /api/chats/{id}` | The chat and the thread on screen (`messages`) |
+| `PATCH /api/chats/{id}` | Change `title`, `pinned`, `archived`, `project_id`, `config` (`temperature` 0 to 2, `max_tokens`, `instructions`) and `target` (another model) |
 | `DELETE /api/chats/{id}` | Delete it and its files. `409` while a reply runs. `204` |
 | `POST /api/chats/{id}/clone` | Copy the chat, or with `{"upto": <message id>}` branch it from that message. `201` |
 | `GET /api/search?q=` | Chats whose title or messages match |
@@ -90,14 +95,11 @@ an empty `providers` array and an `error` message.
 
 | Route | What it does |
 |---|---|
-| `POST /api/chats/{id}/messages` | Send `{"text", "files": [<file ids>], "edit": <message id>}`. The response is the reply, as events. `edit` makes it a new version of that message (model chats only). |
+| `POST /api/chats/{id}/messages` | Send `{"text", "files": [<file ids>], "edit": <message id>}`. The response is the reply, as events. `edit` makes it a new version of that message. |
 | `POST /api/chats/{id}/retry` | Answer the last message again, as a new version. The response is the reply, as events. |
 | `GET /api/chats/{id}/events` | Follow a reply that is still running, from its first event. `204` when none is. |
 | `POST /api/chats/{id}/cancel` | Stop the reply. `202`, or `204` when none is running |
 | `POST /api/chats/{id}/version` | Show the thread through another version: `{"message": <message id>}` |
-| `POST /api/chats/{id}/permissions/{question}` | Answer an agent's permission question: `{"option": "<option id>"}`. `204`, or `404` when it is no longer open |
-| `POST /api/chats/{id}/mode` | Switch an agent chat's mode: `{"mode": "<mode id>"}` |
-| `POST /api/chats/{id}/config` | Change an agent option: `{"id": "<option id>", "value": "<choice>"` or `true`/`false}`. `409` while a reply runs, `422` for an unknown option or choice, `403` for the model with `LOCK_MODEL` |
 
 A chat runs one reply at a time; sending while one runs gives `409`. The reply carries on when the request that
 started it closes, so a script can send, disconnect, and pick it up again from `/events`.
@@ -108,7 +110,7 @@ started it closes, so a script can send, disconnect, and pick it up again from `
 |---|---|
 | `POST /api/files` | Attach a file: `{"name", "type", "data": "<base64>"}`, or `{"path"}` of a file in a shared folder. Up to `UPLOAD_MB`. Answers `{"id", "name", "mime", "size"}` with `201`; send the `id` in a message's `files`. |
 | `GET /api/files/{id}` | The file. `?download=1` to download it. |
-| `GET /api/chats/{id}/local?path=` | A file in the agent chat's folder, such as one the agent wrote. `?download=1` to download it. |
+| `GET /api/chats/{id}/local?path=` | A file a reply names, inside the shared folders (a relative path is read from `WORKSPACE_DIR`). `?download=1` to download it. |
 
 Files are served with `Content-Security-Policy: sandbox` and `nosniff`, so an HTML or SVG file can't run as the page.
 
@@ -121,9 +123,9 @@ Files are served with `Content-Security-Policy: sandbox` and `nosniff`, so an HT
 | `PATCH /api/projects/{id}` | Change any of those fields |
 | `DELETE /api/projects/{id}` | Delete it. `204` |
 
-### Files and Git inside `FILES_ROOTS`
+### Workspace files inside `FILES_ROOTS`
 
-Every `path` must be inside a shared folder (`403` otherwise).
+Every `path` must be inside a shared folder (`403` otherwise). There is no Git API.
 
 | Route | What it does |
 |---|---|
@@ -138,15 +140,6 @@ Every `path` must be inside a shared folder (`403` otherwise).
 | `POST /api/fs/mkdir` | `{"path"}`. `201` |
 | `POST /api/fs/rename` | `{"path", "to"}` |
 | `POST /api/fs/delete` | `{"path"}`. `204` |
-| `GET /api/git/status?path=` | Branch, upstream and changed files |
-| `GET /api/git/diff?path=&file=` | The diff of one file |
-| `GET /api/git/log?path=` | Recent commits |
-| `GET /api/git/branches?path=` | Branches |
-| `POST /api/git/commit` | `{"path", "message", "files": [<paths>]}`; without `files`, everything |
-| `POST /api/git/switch` | `{"path", "branch", "create"}` |
-| `POST /api/git/sync` | `{"path", "action"}`: `push`, `pull` (fast-forward only) or `fetch` |
-| `POST /api/git/init` | `{"path"}` |
-| `POST /api/git/clone` | `{"url", "into"}`. `201` |
 
 ## Replies as server-sent events
 
@@ -167,85 +160,24 @@ data: {"type": "delta", "text": "1. **Freeze** `main` on Thursday.\n"}
 
 data: {"type": "delta", "text": "Want me to draft the changelog?"}
 
-data: {"type": "message", "message": {"id": 2, "chat_id": "3ccac7dfaf5addab", "role": "assistant", "content": "Here is a short plan for the release:\n\n1. **Freeze** `main` on Thursday.\nWant me to draft the changelog?", "parts": [{"type": "thought", "text": "The user wants release steps.", "seconds": 0.1}, {"type": "text", "text": "Here is a short plan …"}], "meta": {"model": "openai/gpt-4.1", "finish": "stop", "usage": {"prompt_tokens": 12, "completion_tokens": 48}, "seconds": 0.41}, "created_at": 1792923020.55, "parent": 1, "siblings": [2]}}
+data: {"type": "message", "message": {"id": 2, "chat_id": "3ccac7dfaf5addab", "role": "assistant", "content": "Here is a short plan for the release:\n\n1. **Freeze** `main` on Thursday.\nWant me to draft the changelog?", "parts": [{"type": "thought", "text": "The user wants release steps.", "seconds": 0.1}, {"type": "text", "text": "Here is a short plan …"}], "meta": {"model": "gpt-4.1", "finish": "stop", "usage": {"prompt_tokens": 12, "completion_tokens": 48}, "seconds": 0.41}, "created_at": 1792923020.55, "parent": 1, "siblings": [2]}}
 
 data: {"type": "end"}
 ```
-
-An agent's reply adds its plan, tool calls and a permission question (shortened):
-
-```
-data: {"type": "modes", "modes": {"current": "ask", "option": "mode", "available": [{"id": "ask", "name": "Ask first", "description": ""}, …]}}
-data: {"type": "plan", "part": {"type": "plan", "id": "plan", "items": [{"text": "Write hello.txt", "status": "in_progress"}]}}
-data: {"type": "tool", "part": {"type": "tool", "id": "t1", "title": "Write hello.txt", "kind": "edit", "status": "pending", "input": "/home/sam/work/hello.txt", "locations": ["/home/sam/work/hello.txt"], "output": "", "diffs": []}}
-data: {"type": "permission", "part": {"type": "permission", "id": "5e14cf378ef9", "state": "waiting", "title": "Write hello.txt", "kind": "edit", "input": "/home/sam/work/hello.txt", "options": [{"id": "allow", "name": "Allow once", "kind": "allow_once"}, {"id": "reject", "name": "Reject", "kind": "reject_once"}], "answer": null, "expires_in": 600}}
-data: {"type": "permission_answered", "part": {"type": "permission", "id": "5e14cf378ef9", "state": "answered", "answer": "allow", "answer_name": "Allow once", "answer_kind": "allow_once", …}}
-data: {"type": "tool", "part": {"type": "tool", "id": "t1", "status": "completed", "diffs": [{"path": "/home/sam/work/hello.txt", "old": "", "new": "hello\n"}], "seconds": 0.5, …}}
-data: {"type": "part", "part": {"type": "outputs", "id": "outputs", "paths": ["/home/sam/work/hello.txt"]}}
-```
-
-To answer that question, `POST /api/chats/{id}/permissions/5e14cf378ef9` with `{"option": "allow"}`. Unanswered, it
-expires after 600 seconds and the agent is told the request was cancelled.
 
 | Event | Payload | When |
 |---|---|---|
 | `user` | `message`: the message just sent, saved | First, when you send a message |
 | `delta` | `text`: the next piece of the answer | As the answer streams |
-| `thought` | `text`: the next piece of reasoning | As the model or agent thinks |
-| `plan` | `part`: the whole plan, `{"type": "plan", "items": [{"text", "status"}]}` | When an agent's plan changes |
-| `tool` | `part`: the whole tool call, `{"id", "title", "kind", "status", "input", "locations", "output", "diffs", "seconds"}` | When an agent starts or updates a tool call |
-| `part` | `part`: a `file` the agent sent (`{"id", "name", "mime", "size"}`, or `path`/`url` for a link) or the `outputs` it changed (`{"paths"}`) | When an agent sends a file, and at the end |
-| `permission` | `part`: the question, its `options` and `expires_in` | When an agent asks before it acts |
-| `permission_answered` | `part`: the same, with `state` (`answered`, `expired` or `cancelled`) and the `answer` | When it is answered or runs out |
-| `modes` | `modes`: `{"current", "available": [{"id", "name", "description"}]}` | At the start of an agent reply, and when the mode changes |
-| `config` | `config`: the agent's options with their current values; `modes` | At the start of an agent reply, and when an option changes |
-| `commands` | `commands`: the agent's slash commands, `[{"name", "description", "hint"}]` | When the agent lists them |
-| `quota` | `quota`: the normalized account-quota snapshot, `{"pools": [...]}` | At the start of an agent reply, when it changes, and after a reply |
-| `notice` | `text`: something worth knowing, such as the agent having restarted | Any time |
+| `thought` | `text`: the next piece of reasoning | As the model thinks |
 | `error` | `message`: why the reply failed | When it fails; `message` and `end` still follow |
 | `message` | `message`: the reply as saved, with its `parts` and `meta` | Last but one, always |
 | `end` | nothing | Last, always |
 
 A saved message has `id`, `chat_id`, `role` (`user` or `assistant`), `content` (the text), `parts`, `meta`,
 `created_at`, `parent` (the message it follows) and `siblings` (the ids of its other versions). A reply's `parts`
-are what the page draws: `text`, `thought` (with `seconds`), `plan`, `tool`, `permission`, `file` and `outputs`. Its
-`meta` can hold `model` or `agent` and `agent_model`, `usage`, `finish` or `stop_reason`, `seconds`, and `error`.
-
-### Account quota
-
-An ACP agent can advertise `agentCapabilities.quota` and answer the connection-wide `quota/status` request (for
-example `codex-acp` does for a ChatGPT subscription). AgentWebUI calls it after `initialize`, refreshes it after
-each reply, and listens for `quota/status_update` notifications. The normalized snapshot is the `quota` field of
-an agent chat's `agent` state from `GET /api/chats/{id}`, and is also sent as a `quota` reply event:
-
-```json
-{"pools": [
-  {"poolId": "codex", "state": "available", "meters": [
-    {"meterId": "primary", "label": "5h limit", "usedPercent": 14, "window": "PT5H", "resetsAt": "2026-12-21T23:07:05.000Z"},
-    {"meterId": "secondary", "label": "Weekly limit", "usedPercent": 22, "window": "P7D", "resetsAt": "2026-12-27T09:04:26.000Z"}
-  ]},
-  {"poolId": "credits", "label": "Credits", "state": "exhausted", "meters": [
-    {"meterId": "balance", "remaining": 0, "unit": "credits", "status": "exceeded"}
-  ]}
-]}
-```
-
-Only the known fields are passed through: pools have `poolId`, optional `label`, `description`, `url` and
-`state`; meters have `meterId`, optional `label`, `usedPercent`, `used`, `limit`, `remaining`, `unit`, `window`,
-`resetsAt` and `status`. Missing values are omitted and `resetsAt` is ISO 8601. An agent without quota support
-has `quota: null` and sends no `quota` event. The page shows the remaining percentage for rate windows in the
-agent bar and lists every meter, including credits, in Context.
-
-The last useful snapshot is also returned as `quota` in `GET /api/config` and `GET /api/agents/{id}/options`.
-`quotaStale` is `true` when it has not refreshed since the agent stopped or restarted or the provider changed, or
-when the last `quota/status` read failed; a fresh report clears it. An empty `pools` report does not erase the last snapshot, so an OpenAI quota stays
-available to check its reset time while another provider is active.
-
-While the page is visible, it calls `/api/agents/{id}/quota?refresh=1` about once a minute for every agent that
-has a reported quota. This works without a chat or an active reply, so quota spent by another Codex CLI session
-or `codex app-server` is picked up too. `GET /api/agents/{id}/quota` without the query only reads the saved
-snapshot; `?refresh=1` also requests `quota/status` when the agent is running. It never starts a stopped agent and
-doesn't count as use, so `AGENT_IDLE_MINUTES` still applies.
+are what the page draws: `text` and `thought` (with `seconds`). Its `meta` can hold `model` (the model name
+only), `usage`, `finish` or `stop_reason`, `seconds`, and `error`.
 
 ## Signing embed links
 
@@ -284,5 +216,4 @@ function embedLink(baseUrl, secret) {
 }
 ```
 
-Then put `<iframe src="…the link…">` in your page. `LOCK_MODEL` and `LOCK_FOLDER` hide the model and folder choices
-when your site decides them.
+Then put `<iframe src="…the link…">` in your page.

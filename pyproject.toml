@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "agentwebui"
 dynamic = ["version"]  # agentwebui.__version__
-description = "Chat with AI models and command-line agents from one small web page, on your own server."
+description = "Chat with AI models from one small web page, on your own server."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]

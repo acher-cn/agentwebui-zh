@@ -4,9 +4,9 @@
 
 <h1><a href="https://hackershostel.com/agentwebui/">AgentWebUI</a></h1>
 
-<p><strong>Chat with AI models and command-line agents from one small web page, on your own server.</strong></p>
+<p><strong>Chat with AI models from one small web page, on your own server.</strong></p>
 
-<p>Any OpenAI-compatible model · Claude Code, Codex, Gemini CLI and other ACP agents · Files and Git · Voice<br>
+<p>Any OpenAI-compatible model · Workspace files · Voice<br>
 No accounts, no setup screen, one <code>.env</code> file.</p>
 
 <p>
@@ -29,26 +29,23 @@ No accounts, no setup screen, one <code>.env</code> file.</p>
 
 <br>
 
-<img src="docs/screenshots/agent-model-menu.png" width="76%" alt="An agent chat with its plan, tool call and permission, and the agent's model and effort menu open">
+<img src="docs/screenshots/chat.png" width="76%" alt="A model chat: the reply with its reasoning folded above it">
 <img src="docs/screenshots/phone.png" width="22%" alt="A chat at phone width">
 
 </div>
 
-AgentWebUI is a self-hosted web app for working with AI. Run it on your own computer or on a server, open it in a
-browser, and chat with:
+AgentWebUI is a self-hosted web app for chatting with AI models. Run it on your own computer or on a server, open
+it in a browser, and chat with any OpenAI-compatible API (OpenAI, OpenRouter, NVIDIA, Groq, Ollama, LM Studio,
+vLLM, …). Attach files, keep your history, dictate or listen with voice, and browse and edit the files in your
+workspace folder.
 
-- **Models:** any OpenAI-compatible API (OpenAI, OpenRouter, NVIDIA, Groq, Ollama, LM Studio, vLLM, …).
-- **Agents:** anything that speaks the [Agent Client Protocol](https://agentclientprotocol.com) (ACP) over stdio:
-  Claude Code, Codex, Hermes, Pi, Gemini CLI, OpenCode, … Pick the agent, then **its** model and effort, then the
-  folder it works in. It streams its thinking, plan, tool calls and diffs, and asks before it acts.
-
-Everything is set in one `.env` file. The server is about 3,400 lines of Python with one dependency (`aiohttp`) and
-uses about 40 MB of memory. The web client is Preact through htm, with no build step. Nothing loads from the internet
-unless you pick a font other than Geist.
+The provider behind a model is a server-side detail: the page shows model names only, never a provider's name or
+address. Everything is set in one `.env` file. The server is about 2,100 lines of Python with one dependency
+(`aiohttp`) and uses about 40 MB of memory. The web client is Preact through htm, with no build step. Nothing
+loads from the internet unless you pick a font other than Geist.
 
 <p>
-  <img src="docs/screenshots/chat.png" width="49%" alt="A model chat: the reply with its reasoning folded above it">
-  <img src="docs/screenshots/files-and-git.png" width="49%" alt="Files and Git: a folder, a file open, and the changed files ready to commit">
+  <img src="docs/screenshots/files-and-git.png" width="70%" alt="Workspace files: a folder with a file open">
 </p>
 
 **Contents:** [What you can do](#what-you-can-do) · [Choose how to run it](#choose-how-to-run-it) ·
@@ -59,7 +56,7 @@ unless you pick a font other than Geist.
 
 ## 中文部署说明（汉化版）
 
-这是 AgentWebUI 的简体中文汉化版：界面文案已翻译，功能与上游一致，保留原 MIT 许可证与版权声明。
+这是 AgentWebUI 的简体中文版：只保留模型聊天、文件上传、历史、语音和工作区文件，保留原 MIT 许可证与版权声明。页面上只显示模型名，不显示服务商名称和域名。
 
 单用户、只聊天、带密码的典型部署（国内服务器，本地构建，不依赖 ghcr 镜像）：
 
@@ -67,7 +64,7 @@ unless you pick a font other than Geist.
 mkdir -p /www/wwwroot/agentwebui-kan/data /www/wwwroot/agentwebui-kan/work
 cd /www/wwwroot/agentwebui-kan
 git clone https://github.com/acher-cn/agentwebui-zh.git src
-cd src && docker build --build-arg AGENTS= -t agentwebui:local . && cd ..
+cd src && docker build -t agentwebui:local . && cd ..
 
 cat > /www/wwwroot/agentwebui-kan/.env <<'EOF'
 HOST=0.0.0.0
@@ -79,7 +76,6 @@ BRAND_NAME=AI 对话
 PROVIDER_ASTRA_URL=https://api.wmhwiki.cn/v1
 PROVIDER_ASTRA_KEY=你的apikey
 PROVIDER_ASTRA_MODELS=gpt-6.3-astra
-PROVIDER_ASTRA_NAME=小芒 AI
 EOF
 chmod 600 /www/wwwroot/agentwebui-kan/.env
 
@@ -95,10 +91,10 @@ docker run -d \
 
 说明：
 
-- 多个模型：同一接口在 `PROVIDER_<名字>_MODELS` 里逗号分隔；不同接口复制一整组 `PROVIDER_<名字>_URL/KEY/MODELS/NAME`，后缀名自定。改完 `.env` 要删容器用原命令重跑才生效，数据在 `data/` 里不丢。
+- 多个模型：同一接口在 `PROVIDER_<名字>_MODELS` 里逗号分隔；不同接口复制一整组 `PROVIDER_<名字>_URL/KEY/MODELS`，后缀名自定。服务商的名字和地址只留在服务器的 `.env` 里，页面上不显示。改完 `.env` 要删容器用原命令重跑才生效，数据在 `data/` 里不丢。
 - 端口只绑本机 8005，前面用宝塔或 Caddy/nginx 反代并配 HTTPS 域名（比如 chat 子域名），反代关缓存、开 WebSocket，流式输出才顺畅。不要公网裸 HTTP 登录，密码会明文传输。
-- 没配 Agent 时只能聊天和传图，看不到文件系统与终端；图片能不能看取决于模型本身是否支持多模态。
-- 更新：`cd src && git pull && docker build --build-arg AGENTS= -t agentwebui:local .`，再删容器重跑启动命令。
+- 工作区文件在 `work/` 里，页面上可以浏览、查看、编辑、上传、重命名和删除；图片能不能看取决于模型本身是否支持多模态。
+- 更新：`cd src && git pull && docker build -t agentwebui:local .`，再删容器重跑启动命令。镜像不再需要构建参数，也不再装 Node.js。
 
 ## What you can do
 
@@ -106,14 +102,13 @@ docker run -d \
 |---|---|
 | **Chat** | Stream replies with reasoning; edit a sent message or regenerate, and flip between versions (‹ 2 / 3 ›); branch into a new chat from any reply; pin, archive, clone, export (Markdown or JSON); search everything with ⌘K. |
 | **Temporary chat** | A chat that is never written to disk, never listed, and gone when you leave it. |
-| **Files in** | Attach images, PDFs, text and code with +, by dropping them on the message box, by pasting, from your phone's camera, or from the server's files. Models get them as message parts; agents as ACP `image`, `resource` and `resource_link` blocks. |
-| **Files and pictures out** | Images and files an agent sends appear in the chat. An image or file it writes in its folder and names in its reply (`![chart](chart.png)`) shows inline, and every file it changed is listed with a preview, View and Download. A model can hand you a file with a ```` ```file name="report.csv" ```` block; HTML and SVG code blocks have a Preview. |
-| **Pickers** | A model or agent can ask you to choose with a ```` ```choices ```` block: single, multiple, confirm, text, scale, number, date, searchable list, ranking, or several questions with a review step. Your answer goes back as your next message. |
-| **Agents** | The agent bar reads *agent › model › folder*, then the agent's mode. The model menu lists the agent's own models, effort and toggles (ACP `configOptions`); switch mid-chat, and the choice survives a restart. Type `/` for the agent's slash commands. When an agent reports an account quota, such as Codex does for ChatGPT, the agent bar shows what is left of each window and Context lists the reset times. While the page is open and the agent is running, it refreshes about once a minute, even between replies. Once the agent stops, restarts or changes provider, the last report stays visible, marked as last known. |
-| **Projects** | A folder, a default agent or model, and standing instructions. Chats are grouped under it in the sidebar. |
-| **Files & Git** | Browse, view, edit, upload, rename and delete inside `FILES_ROOTS`; ⌘P go to file; search in files; `git` status, diff, commit, branch, pull, push and clone with the server's own Git sign-in. Start an agent chat in any folder. |
+| **Files in** | Attach images, PDFs, text and code with +, by dropping them on the message box, by pasting, from your phone's camera, or from the workspace files. Models get them as message parts. |
+| **Files and pictures out** | A model can hand you a file with a ```` ```file name="report.csv" ```` block, and an image or file in the workspace that a reply names (`![chart](chart.png)`) shows inline. HTML and SVG code blocks have a Preview. |
+| **Pickers** | A model can ask you to choose with a ```` ```choices ```` block: single, multiple, confirm, text, scale, number, date, searchable list, ranking, or several questions with a review step. Your answer goes back as your next message. |
+| **Projects** | A folder, a default model, and standing instructions. Chats are grouped under it in the sidebar. |
+| **Workspace files** | Browse, view, edit, upload, rename and delete inside `FILES_ROOTS`; ⌘P go to file; search in files. |
 | **Voice** | Dictate into the message box, have replies read aloud, or talk hands-free in voice mode. It is the browser's own speech: audio never reaches the server. |
-| **Notifications** | In-app and browser notifications when a reply finishes, fails or waits for you, and an optional webhook (Slack, Teams, ntfy, …) that works with every tab closed. |
+| **Notifications** | In-app and browser notifications when a reply finishes or fails. |
 | **Your brand** | Name, logo, greeting, theme and accent from `.env`; the page installs as an app on a phone or desktop. |
 
 ## Choose how to run it
@@ -134,7 +129,7 @@ On macOS or Linux, with Python 3.11+ and Git:
 ```bash
 git clone https://github.com/HackersHostel/AgentWebUI.git && cd AgentWebUI
 python3 -m venv .venv && .venv/bin/pip install -e .
-cp .env.example .env        # then turn on a model provider or an agent (below)
+cp .env.example .env        # then turn on a model provider (below)
 .venv/bin/agentwebui        # http://127.0.0.1:3000
 ```
 
@@ -151,37 +146,17 @@ PROVIDER_OLLAMA_URL=http://127.0.0.1:11434/v1
 A cloud API needs its key, for example `PROVIDER_OPENROUTER_URL=https://openrouter.ai/api/v1` and
 `PROVIDER_OPENROUTER_KEY=sk-or-…`. The page lists the models the provider's `/models` reports.
 
-**Add an agent.** Agents are programs you install and sign in to yourself; AgentWebUI starts them when a chat needs
-one. For Claude Code, install [Node.js](https://nodejs.org) (the adapter runs through `npx`), then sign in once in a
-terminal:
-
-```bash
-npm install -g @anthropic-ai/claude-code
-claude                      # then /login, then /exit
-```
-
-and add to `.env`:
-
-```bash
-AGENT_CLAUDE_COMMAND=npx -y @agentclientprotocol/claude-agent-acp
-```
-
-Codex is the same with `npm install -g @openai/codex` and `codex login`. [Agent setup](#agent-setup) covers every
-agent. An agent runs as you, with its own sign-in, so it must be signed in for the user that starts AgentWebUI.
-
-**Where agents work.** Without `WORKSPACE_DIR`, a new agent chat starts in your home folder. Without `FILES_ROOTS`,
-the Files page shows `WORKSPACE_DIR` (or your home folder) and each agent's `AGENT_<ID>_CWD`, and agent chats may only
-work inside those. Set `WORKSPACE_DIR=~/code` or `FILES_ROOTS=~/code` to keep the Files page and new agent chats to
-that folder. It doesn't fence the agent in: an agent you allow to run commands can reach whatever your user can.
+**Workspace files.** Without `WORKSPACE_DIR`, the Files page shows your home folder. Set `WORKSPACE_DIR=~/code`
+or `FILES_ROOTS=~/code,~/notes` to keep it to the folders you choose; nothing outside them can be opened.
 
 **Check that it started.** It logs what it found, then the address:
 
 ```text
-INFO 1 model provider(s), 1 agent(s); data in /home/you/AgentWebUI/data
-INFO open http://127.0.0.1:3000
+INFO 模型服务商 1 个；数据目录 /home/you/AgentWebUI/data
+INFO 打开 http://127.0.0.1:3000
 ```
 
-`WARNING nothing to chat with yet` means no `PROVIDER_*` or `AGENT_*` line was read; check
+A warning that there is nothing to chat with yet means no `PROVIDER_*` line was read; check
 [How `.env` is read](#how-env-is-read). If it stops at once with `agentwebui: …`, see
 [If it won't start](#if-it-wont-start). After you change `.env`, stop it and start it again.
 
@@ -209,21 +184,11 @@ sudo DOMAIN=chat.example.com ./deploy/install.sh
 The script:
 
 - creates an `agentwebui` user and installs the app in `/opt/agentwebui`;
-- installs Claude Code and Codex with their ACP adapters (`AGENTS=claude,codex`, or `AGENTS=` for none);
 - writes `/etc/agentwebui/.env` with a new password and starts the `agentwebui` service;
 - puts Caddy in front for HTTPS, with streaming left unbuffered;
 - adds a daily backup, and prints the address and the password.
 
-Then sign the agents in once, as the app's user:
-
-```bash
-sudo -iu agentwebui claude                     # then /login
-sudo -iu agentwebui codex login --device-auth
-```
-
-Agents work in `/home/agentwebui/work` (`FILES_ROOTS`). Clone your repositories there from the Files page, or with
-`sudo -iu agentwebui git clone …`. To push, give that user a deploy key with
-`sudo -iu agentwebui ssh-keygen -t ed25519` and add the public key to the repository.
+Workspace files live in `/home/agentwebui/work` (`FILES_ROOTS`).
 
 | To | Do this |
 |---|---|
@@ -237,36 +202,23 @@ A server set up with version 0.3.0 or earlier keeps its settings and data in oth
 
 ### Docker
 
-The image is published as `ghcr.io/hackershostel/agentwebui`, for amd64 and arm64:
-
-| Tag | What's in it |
-|---|---|
-| `latest`, `X.Y.Z`, `X.Y` | The newest release (or that one), with Claude Code and Codex |
-| `slim`, `X.Y.Z-slim`, `X.Y-slim` | The same without agents or Node.js: model providers only, and much smaller |
-| `edge`, `edge-slim` | The newest `main`, rebuilt on every merge |
-
-To check that this repository built the image you have, with the [GitHub CLI](https://cli.github.com) (images published
-before this was added have no attestation):
+The image is built from this checkout; it has no agents, no Node.js and no Git, and takes no build arguments:
 
 ```bash
-gh attestation verify oci://ghcr.io/hackershostel/agentwebui:latest --repo HackersHostel/AgentWebUI
+docker build -t agentwebui:local .
 ```
 
-With Caddy in front for HTTPS, using the compose file in this repository. Set `PASSWORD` and your providers in `.env`;
-the agents are already installed in the image.
+With Caddy in front for HTTPS, using the compose file in this repository. Set `PASSWORD` and your providers in
+`.env`:
 
 ```bash
 cp .env.example .env
 mkdir -p work
-DOMAIN=chat.example.com docker compose up -d   # pulls the image; add --build to build this checkout
-docker compose exec app claude                 # sign Claude Code in once
-docker compose exec app codex login --device-auth
+DOMAIN=chat.example.com docker compose up -d --build
 ```
 
-Set `AGENTWEBUI_TAG=slim` (or a version, or `edge`) to run another tag. Update with
-`docker compose pull && docker compose up -d`, or, if you build this checkout, with
-`git pull && docker compose up -d --build`. Data lives in the `data` volume, the agents' sign-ins in `home`, and your
-projects in `./work`.
+Update with `git pull && docker compose up -d --build`. Data lives in the `data` volume and your workspace files
+in `./work`.
 
 To try it on your own computer without Caddy, set `PASSWORD` in `.env` first: the container listens on all of its
 addresses.
@@ -274,22 +226,23 @@ addresses.
 ```bash
 cp .env.example .env && mkdir -p work
 docker run -d --name agentwebui -p 127.0.0.1:3000:3000 -v "$PWD/.env:/app/.env:ro" \
-  -v agentwebui-data:/data -v agentwebui-home:/home/agentwebui -v "$PWD/work:/work" \
-  ghcr.io/hackershostel/agentwebui      # then open http://127.0.0.1:3000
-docker exec -it agentwebui claude       # sign Claude Code in once
+  -v agentwebui-data:/data -v "$PWD/work:/work" \
+  agentwebui:local      # then open http://127.0.0.1:3000
 ```
 
-The image sets `HOST`, `PORT`, `DATA_DIR`, `WORKSPACE_DIR` and `FILES_ROOTS` for the container, and those win over the
-same lines in the mounted `.env`. Set `TRUST_PROXY=true` only when a proxy sits in front, as the compose file does.
+The image sets `HOST`, `PORT`, `DATA_DIR`, `WORKSPACE_DIR` and `FILES_ROOTS` for the container, and those win over
+the same lines in the mounted `.env`. Set `TRUST_PROXY=true` only when a proxy sits in front, as the compose file
+does.
 
 ### Keep it safe
 
-Whoever has the password can make an agent run commands on the server, as the app's user.
+Whoever has the password can chat with your models and read, edit and delete the workspace files in
+`FILES_ROOTS`, as the app's user.
 
 - Use a long password (the install script makes one) and keep `FILES_ROOTS` narrow.
 - Consider putting the page behind Tailscale or Cloudflare Access.
 - Wrong passwords are limited to 8 per address per 10 minutes.
-- Uploaded and agent-written files are served sandboxed, so an HTML or SVG file can't run as the page.
+- Uploaded files are served sandboxed, so an HTML or SVG file can't run as the page.
 
 To report a security problem, follow [SECURITY.md](SECURITY.md).
 
@@ -300,12 +253,13 @@ install script, and the `data` volume (`/data` inside the container) with Docker
 
 | Path | What it holds |
 |---|---|
-| `chats.db` | Chats, messages, projects, the names of attached files, and the agents' cached options, in SQLite. While the server runs, `chats.db-wal` and `chats.db-shm` sit beside it; they are part of the database. |
-| `files/` | The attachments and uploads themselves, and the images and files agents send into a chat. |
+| `chats.db` | Chats, messages, projects and the names of attached files, in SQLite. While the server runs, `chats.db-wal` and `chats.db-shm` sit beside it; they are part of the database. |
+| `files/` | The attachments and uploads themselves. |
 | `secret.key` | Signs the sign-in cookie (with `PASSWORD`). Losing it, or changing `PASSWORD`, signs every browser out. |
 | `backups/` | Copies made by `agentwebui backup`. |
 
-Temporary chats are never written here, and files an agent writes in its folder stay in that folder.
+Temporary chats are never written here. Chats left over from a version with agents stay in the database but are
+never listed or continued; they can still be deleted by id through the API.
 
 ### Back up
 
@@ -367,55 +321,23 @@ shell as `${NAME}`.
 PROVIDER_OPENROUTER_URL=https://openrouter.ai/api/v1
 PROVIDER_OPENROUTER_KEY=${OPENROUTER_API_KEY}
 
-AGENT_CLAUDE_COMMAND=npx -y @agentclientprotocol/claude-agent-acp
-AGENT_CLAUDE_MODEL=sonnet          # where new chats start, until the browser remembers a choice
-AGENT_CLAUDE_MODE=Accept all edits   # the mode new chats start in (its id or name)
-AGENT_CODEX_COMMAND=npx -y @agentclientprotocol/codex-acp
-AGENT_HERMES_COMMAND=hermes acp
-
-FILES_ROOTS=~/code,~/notes         # what Files shows and where agents may work
+FILES_ROOTS=~/code,~/notes         # what the Files page shows
+BRAND_THEME=system                 # a new browser follows the system (the default)
 ```
 
-- An agent runs as the server's user, with this server's environment, so its own sign-in applies. Each agent chat
-  has a folder inside `FILES_ROOTS`; the agent's file requests through ACP stay in that folder.
-- An agent process stays up while you use it and stops after `AGENT_IDLE_MINUTES` (10) with nothing to do. Agents
-  are much larger than this server (Claude Code about 370 MB, Codex about 580 MB), so this matters on a small machine.
+- A provider's name and address stay on the server: the page receives model names under opaque ids, and error
+  messages never name the provider or where it lives.
 - Without `PASSWORD` the server only answers on localhost. Set `PASSWORD` to listen on another address.
 - To show the page inside another site, such as your own dashboard: list that site in `FRAME_ANCESTORS`, set
   `EMBED_SECRET`, and have the site open the frame at a one-time `/embed?token=…` link it signs
-  ([docs/API.md](docs/API.md#signing-embed-links) shows how). `LOCK_MODEL` and `LOCK_FOLDER` hide the model and
-  folder choices when the site decides them.
+  ([docs/API.md](docs/API.md#signing-embed-links) shows how).
 - `LOGIN_EMAIL` (with `PASSWORD`) makes sign-in ask for that email too, for a dashboard that hands out logins.
-- Models and agents come only from `.env`; the browser switches between them, hides models you don't use, and
-  remembers your defaults (Settings › Chat has "Reset to defaults"). `AGENT_<ID>_MODELS` limits an agent's model
-  menu to the models you list, in that order. `AGENT_<ID>_MODE` sets the mode new chats start in, by id or name;
-  a mode the agent doesn't list is ignored.
+- Models come only from `.env`; the browser switches between them, hides models you don't use, and remembers
+  your defaults (Settings › Chat has "Reset to defaults").
 - A model counts as local, and shows under the picker's **Local models** tab, only when its provider's address is on
   this machine or your network and Ollama, LM Studio, vLLM or llama.cpp's server answers there. Other engines on
   your machine (LocalAI, TGI, Jan, KoboldCpp, …) aren't recognised: add `PROVIDER_<ID>_LOCAL=true`, as in
   `PROVIDER_LOCALAI_LOCAL=true`. [Local models](#local-models) explains the check.
-
-### Agent setup
-
-Install each agent and sign it in as the user that runs AgentWebUI (`sudo -iu agentwebui …` with the install script,
-`docker compose exec app …` with Docker). Commands that start with `npx` need [Node.js](https://nodejs.org).
-
-| Agent | Install | Sign in once | `AGENT_<ID>_COMMAND` | Good to know |
-|---|---|---|---|---|
-| Claude Code | `npm install -g @anthropic-ai/claude-code` | `claude`, then `/login` | `npx -y @agentclientprotocol/claude-agent-acp` | The install script and the Docker image install the adapter, so there it is `claude-agent-acp` |
-| Codex | `npm install -g @openai/codex` | `codex login`; on a server without a browser, `codex login --device-auth` | `npx -y @agentclientprotocol/codex-acp` | Likewise `codex-acp` with the install script and the image |
-| Gemini CLI | `npm install -g @google/gemini-cli` | `gemini`, and sign in with Google; or set `GEMINI_API_KEY` | `gemini --acp` | Older versions take `--experimental-acp` instead; `gemini --help` shows which |
-| OpenCode | `npm install -g opencode-ai` | `opencode auth login` | `opencode acp` | `opencode` must be on the server's `PATH` |
-| Hermes | Its [install script](https://github.com/NousResearch/hermes-agent) | `hermes model` to choose a provider and model | `hermes acp` | Needs Hermes's ACP support; its docs say how to add it if `hermes acp` is missing |
-| Pi | `npm install -g @earendil-works/pi-coding-agent` | `pi`, then `/login` | `npx -y pi-acp` | `pi` must be on the server's `PATH` |
-
-Agents change faster than this table: if one won't start, its own `--help` and docs win. The agent's error shows in
-the chat, and the server's log has the rest. Any other agent that speaks ACP over stdio works the same way.
-
-An agent can offer a provider menu with `AGENT_<ID>_PROVIDER`: point it at a command whose `state` prints
-`{"current": "<id>", "providers": [{"id": "<id>", "name": "<name>"}]}` and whose `switch <id>` changes the provider
-for new chats. The menu sits in the agent bar. Switching restarts the agent and opens a new chat; existing chats
-stay on the provider they were created with. Agents without the setting show no menu.
 
 ### How `.env` is read
 
@@ -424,9 +346,10 @@ stay on the provider they were created with. Agents without the setting show no 
 - **In a value without quotes, a space and `#` start a comment.** `PASSWORD=abc #def` is read as `abc`. Put a value
   that contains ` #` in quotes: `PASSWORD="abc #def"`.
 - **`${NAME}` is replaced with that variable** from the environment or the file, or with nothing when it isn't set.
-- **The `<ID>` in `PROVIDER_<ID>_…` and `AGENT_<ID>_…` is capital letters and digits only.** A line of any other
-  shape is ignored without a word: `PROVIDER_LM_STUDIO_URL` sets up nothing, `PROVIDER_LMSTUDIO_URL` works. If a
-  provider or agent is missing, check its lines first.
+- **The `<ID>` in `PROVIDER_<ID>_…` is capital letters and digits only.** A line of any other shape is ignored
+  without a word: `PROVIDER_LM_STUDIO_URL` sets up nothing, `PROVIDER_LMSTUDIO_URL` works. If a provider is
+  missing, check its lines first. Lines for removed features (`AGENT_…`, `NOTIFY_WEBHOOK`, `LOCK_MODEL`,
+  `LOCK_FOLDER`) are ignored the same way.
 - **Real environment variables win over `.env`.** A variable already set by your shell, a systemd unit or Docker
   replaces the same line in the file. The Docker image sets `HOST`, `PORT`, `DATA_DIR`, `WORKSPACE_DIR` and
   `FILES_ROOTS` this way.
@@ -454,9 +377,9 @@ calls a model local only with two pieces of evidence:
    by a reply only it gives, with the provider's key sent along.
 
 So a gateway on this machine that forwards to the cloud, such as LiteLLM, is not local, and neither are Ollama's
-cloud models (such as `gpt-oss:120b-cloud`), even through your own Ollama. The check runs in the background when the
-server starts and every five minutes; Settings › Providers › Test all runs it at once. Until it ends, a provider is
-not local. Agents never show under Local models: the app can't see where an agent's model runs.
+cloud models (such as `gpt-oss:120b-cloud`), even through your own Ollama. The check runs in the background when
+the server starts and every five minutes. Until it ends, a model is not local. The page only ever learns whether
+a model is local, never the address or engine behind the answer.
 
 **Engines it doesn't recognise aren't local until you say so.** LocalAI, Hugging Face TGI, Jan, KoboldCpp, TabbyAPI,
 text-generation-webui and other servers aren't recognised, so their models stay out of Local models even on your own
@@ -472,19 +395,6 @@ PROVIDER_LOCALAI_LOCAL=true
 reached through a proxy on this machine that forwards to another one. The setting wins over the check both ways. It
 takes `true` or `false` (or `yes`/`no`, `on`/`off`, `1`/`0`); anything else stops the server at start.
 
-**Why it says local or not.** Each model's detail panel in the picker, and each provider in Settings › Providers,
-give the reason in one line:
-
-| Reason | What it means |
-|---|---|
-| `Local: Ollama answered at 192.168.1.20 (your network)` | Both pieces of evidence |
-| `Local: marked local in .env` | `PROVIDER_<ID>_LOCAL=true` |
-| `Not local: no known local engine answered at localhost:4000 (this machine)` | The address is local, but no engine it recognises answered: a gateway, or an engine it doesn't know. If the model really runs there, set `PROVIDER_<ID>_LOCAL=true`. |
-| `Not local: api.example.com (203.0.113.7) is on the internet` | The address leads outside this machine and your network |
-| `Not local: gpt-oss:120b-cloud is an Ollama cloud model, served from elsewhere` | Ollama answered, but runs this model somewhere else |
-| `Not local: models.lan: its name did not resolve` | The host couldn't be looked up, so nothing proves it is local |
-| `Not local: marked not local in .env` | `PROVIDER_<ID>_LOCAL=false` |
-
 ### If it won't start
 
 A setting it can't work with stops it at once. It prints `agentwebui:` and the reason, and exits with code 2; under
@@ -492,29 +402,28 @@ systemd the reason is in `journalctl -u agentwebui`.
 
 | It says | Do this |
 |---|---|
-| `HOST=0.0.0.0 is reachable from other machines: set PASSWORD in .env` | Set `PASSWORD`, or keep `HOST=127.0.0.1` |
-| `LOGIN_EMAIL is asked for together with PASSWORD, so it needs PASSWORD too` | Set `PASSWORD`, or remove `LOGIN_EMAIL` |
-| `EMBED_SECRET signs browsers in, so it needs PASSWORD too` | Set `PASSWORD`, or remove `EMBED_SECRET` |
-| `EMBED_SECRET is too short: use at least 32 characters` | Make a long one, for example with `openssl rand -hex 32` |
-| `FRAME_ANCESTORS takes full origins like https://app.example.com, not 'app.example.com'` | Write each one with `https://` (or `http://`) |
-| `PROVIDER_<ID>_URL is missing` | Another `PROVIDER_<ID>_…` line is set without its URL: add the URL, or remove the leftover line |
-| `AGENT_<ID>_COMMAND is missing` | The same for an agent: add its command, or remove the leftover line |
-| `PROVIDER_<ID>_LOCAL takes true or false, not '…'` | Write `true` or `false` |
-| `not a number: …` | `PORT` and `UPLOAD_MB` take whole numbers, `AGENT_IDLE_MINUTES` a number |
+| `HOST=0.0.0.0 可被其他机器访问：请在 .env 中设置 PASSWORD` | Set `PASSWORD`, or keep `HOST=127.0.0.1` |
+| `LOGIN_EMAIL 需与 PASSWORD 一起使用` | Set `PASSWORD`, or remove `LOGIN_EMAIL` |
+| `EMBED_SECRET 用于让浏览器登录，因此也需要设置 PASSWORD` | Set `PASSWORD`, or remove `EMBED_SECRET` |
+| `EMBED_SECRET 太短：请使用至少 32 个字符` | Make a long one, for example with `openssl rand -hex 32` |
+| `FRAME_ANCESTORS 需要填写完整来源…` | Write each one with `https://` (or `http://`) |
+| `缺少 PROVIDER_<ID>_URL` | Another `PROVIDER_<ID>_…` line is set without its URL: add the URL, or remove the leftover line |
+| `PROVIDER_<ID>_LOCAL 只能填 true 或 false…` | Write `true` or `false` |
+| `不是数字：…` | `PORT` and `UPLOAD_MB` take whole numbers |
 
-It can also start but not be reachable. `this server only answers on localhost` means there is no `PASSWORD` and
-the page was opened by another name or address than `localhost` or `127.0.0.1`.
+It can also start but not be reachable: without `PASSWORD`, opening the page by another name or address than
+`localhost` or `127.0.0.1` is refused.
 
 ## API
 
 Everything the page does goes through a JSON API that your own scripts can use too: chats, replies streamed as
-server-sent events, files, projects and Git. [docs/API.md](docs/API.md) lists every route, how signing in works, the
+server-sent events, files and projects. [docs/API.md](docs/API.md) lists every route, how signing in works, the
 events of a reply, and how a framing site signs `/embed` links.
 
 ## What it does not do
 
-No accounts, roles or sign-up, no RAG or memory, no prompt library, no workflows, no MCP management, no sandbox, no
-terminal and no web search of its own. Agents bring their own tools, memory, MCP servers and web search.
+No accounts, roles or sign-up, no agents or tools, no RAG or memory, no prompt library, no workflows, no MCP
+management, no sandbox, no terminal, no Git and no web search of its own.
 
 ## Keyboard shortcuts
 
@@ -522,12 +431,11 @@ terminal and no web search of its own. Agents bring their own tools, memory, MCP
 |---|---|
 | `⌘N` / `Ctrl+N` | New chat |
 | `⌘K` | Search chats, actions and settings |
-| `⌘M` | Switch model (in an agent chat: the agent's model menu) |
+| `⌘M` | Switch model |
 | `⌘P` | Go to file (in Files) |
 | `⌘\` | Collapse or expand the sidebar |
 | `↵` | Send |
 | `⇧↵` | New line |
-| `/` | The agent's slash commands (agent chats) |
 | `Esc` | Stop the reply, or close the top layer |
 | `?` | All shortcuts |
 
@@ -537,7 +445,7 @@ terminal and no web search of its own. Agents bring their own tools, memory, MCP
 |---|---|
 | Questions about setup and configuration | [Q&A](https://github.com/HackersHostel/AgentWebUI/discussions/categories/q-a) |
 | Ideas | [Ideas](https://github.com/HackersHostel/AgentWebUI/discussions/categories/ideas) |
-| Bugs, and agents or providers that don't work | [Issues](https://github.com/HackersHostel/AgentWebUI/issues/new/choose) |
+| Bugs, and models that don't work | [Issues](https://github.com/HackersHostel/AgentWebUI/issues/new/choose) |
 | Security problems | Report them privately, as [SECURITY.md](SECURITY.md) describes |
 
 [SUPPORT.md](SUPPORT.md) has more on where to ask what. Before your first pull request, read

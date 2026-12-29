@@ -1,11 +1,9 @@
 """Settings from the environment and a `.env` file. The environment wins over the file.
 
 Models:  PROVIDER_<ID>_URL, PROVIDER_<ID>_KEY, PROVIDER_<ID>_MODELS (comma list; else asked from <url>/models),
-         PROVIDER_<ID>_NAME, PROVIDER_<ID>_LOCAL (true or false: whether its models are local, in place of the check)
-Agents:  AGENT_<ID>_COMMAND (an ACP agent's command line), AGENT_<ID>_NAME, AGENT_<ID>_CWD, AGENT_<ID>_MODEL,
-         AGENT_<ID>_MODELS (comma list; the only models the page offers for that agent),
-         AGENT_<ID>_PROVIDER (optional provider switcher command; see provider_switch.py)
-Files:   FILES_ROOTS (folders the file manager may open and agents may work in; else WORKSPACE_DIR and agent folders)
+         PROVIDER_<ID>_LOCAL (true or false: whether its models are local, in place of the check).
+         PROVIDER_<ID>_NAME is still read for the server log, but no provider name or address is sent to the page.
+Files:   FILES_ROOTS (folders the file manager may open; else WORKSPACE_DIR)
 A value may name another variable as ${NAME}, so keys can stay in the shell environment.
 """
 from __future__ import annotations
@@ -13,12 +11,10 @@ from __future__ import annotations
 import ipaddress
 import os
 import re
-import shlex
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
-ID = re.compile(r"^(PROVIDER|AGENT)_([A-Z0-9]+)_([A-Z]+)$")
-SETTINGS_LIKE_IDS = {"AGENT_IDLE_MINUTES"}  # shaped like an agent key, but a server setting
+ID = re.compile(r"^PROVIDER_([A-Z0-9]+)_([A-Z]+)$")
 VARIABLE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
 
 
@@ -36,17 +32,6 @@ class Provider:
     local: bool | None = None  # PROVIDER_<ID>_LOCAL; None: decided by `locality`
 
 
-@dataclass(frozen=True)
-class Agent:
-    id: str
-    name: str
-    command: tuple[str, ...]
-    cwd: str
-    model: str = ""  # the model a new chat starts on when the browser has no choice saved
-    models: tuple[str, ...] = ()  # when set, the only models the page offers, whatever the agent lists
-    mode: str = ""  # the mode (id or name) a new session starts in, e.g. "Accept all edits"
-    provider_command: tuple[str, ...] = ()  # optional `state` / `switch <id>` helper; empty: no switcher
-
 
 @dataclass(frozen=True)
 class Settings:
@@ -58,40 +43,29 @@ class Settings:
     user_name: str = ""
     system_prompt: str = ""
     workspace: str = ""
-    agent_idle_minutes: float = 10
     providers: tuple[Provider, ...] = ()
-    agents: tuple[Agent, ...] = field(default_factory=tuple)
     files_roots: tuple[str, ...] = ()
     trust_proxy: bool = False
-    notify_webhook: str = ""
     rich_replies: bool = True
     upload_mb: int = 25
     brand_name: str = "AgentWebUI"
     brand_logo: str = ""
     brand_greeting: str = ""
     brand_accent: str = ""
-    brand_theme: str = ""
+    brand_theme: str = "system"  # a new browser follows the system until it picks a theme
     embed_secret: str = ""  # signs the one-time links that let a page that frames this one sign the browser in
     frame_ancestors: tuple[str, ...] = ()  # pages that may show this one in a frame; else only this server
-    lock_model: bool = False  # the agent's model is set in .env, not in the page
-    lock_folder: bool = False  # agent chats always work in the agent's folder
 
     def provider(self, provider_id: str) -> Provider | None:
         return next((p for p in self.providers if p.id == provider_id), None)
 
-    def agent(self, agent_id: str) -> Agent | None:
-        return next((a for a in self.agents if a.id == agent_id), None)
 
     @property
     def roots(self) -> tuple[str, ...]:
-        """Where the file manager may look and agents may work: FILES_ROOTS, or the folders .env already names."""
+        """Where the file manager may look: FILES_ROOTS, or WORKSPACE_DIR."""
         if self.files_roots:
             return self.files_roots
-        found: list[str] = []
-        for folder in (self.workspace, *(a.cwd for a in self.agents)):
-            if folder and folder not in found:
-                found.append(folder)
-        return tuple(found)
+        return (self.workspace,) if self.workspace else ()
 
     def allowed(self, path: str) -> bool:
         resolved = Path(path).resolve()
@@ -125,38 +99,27 @@ def load(env_file: Path | None = None, environ: dict[str, str] | None = None) ->
     env.update(os.environ if environ is None else environ)
     env = {key: VARIABLE.sub(lambda m: env.get(m[1], ""), value) for key, value in env.items()}  # ${NAME}
 
-    groups: dict[tuple[str, str], dict[str, str]] = {}
+    groups: dict[str, dict[str, str]] = {}
     for key, value in env.items():
         match = ID.match(key)
-        if match and key not in SETTINGS_LIKE_IDS:
-            groups.setdefault((match[1], match[2].lower()), {})[match[3]] = value
+        if match:
+            groups.setdefault(match[1].lower(), {})[match[2]] = value
 
     workspace = env.get("WORKSPACE_DIR", "") or str(Path.home())
-    providers, agents = [], []
-    for (kind, ident), values in sorted(groups.items()):
-        if kind == "PROVIDER":
-            url = values.get("URL", "").rstrip("/")
-            if not url:
-                raise ConfigError(f"缺少 PROVIDER_{ident.upper()}_URL")
-            models = tuple(m.strip() for m in values.get("MODELS", "").split(",") if m.strip())
-            local = values.get("LOCAL", "").strip().lower()
-            if local and local not in ("1", "true", "yes", "on", "0", "false", "no", "off"):
-                raise ConfigError(f"PROVIDER_{ident.upper()}_LOCAL 只能填 true 或 false，不能填 {values['LOCAL']!r}")
-            providers.append(Provider(ident, values.get("NAME") or ident, url, values.get("KEY", ""), models,
-                                      _yes(local) if local else None))
-        else:
-            command = tuple(shlex.split(values.get("COMMAND", "")))
-            if not command:
-                raise ConfigError(f"缺少 AGENT_{ident.upper()}_COMMAND")
-            models = tuple(m.strip() for m in values.get("MODELS", "").split(",") if m.strip())
-            provider_command = tuple(shlex.split(values.get("PROVIDER", "")))
-            agents.append(Agent(ident, values.get("NAME") or ident, command,
-                                os.path.expanduser(values.get("CWD") or workspace), values.get("MODEL", ""), models,
-                                values.get("MODE", ""), provider_command))
+    providers = []
+    for ident, values in sorted(groups.items()):
+        url = values.get("URL", "").rstrip("/")
+        if not url:
+            raise ConfigError(f"缺少 PROVIDER_{ident.upper()}_URL")
+        models = tuple(m.strip() for m in values.get("MODELS", "").split(",") if m.strip())
+        local = values.get("LOCAL", "").strip().lower()
+        if local and local not in ("1", "true", "yes", "on", "0", "false", "no", "off"):
+            raise ConfigError(f"PROVIDER_{ident.upper()}_LOCAL 只能填 true 或 false，不能填 {values['LOCAL']!r}")
+        providers.append(Provider(ident, values.get("NAME") or ident, url, values.get("KEY", ""), models,
+                                  _yes(local) if local else None))
 
     try:
         port = int(env.get("PORT", "3000"))
-        idle = float(env.get("AGENT_IDLE_MINUTES", "10"))
         upload_mb = int(env.get("UPLOAD_MB", "25"))
     except ValueError as exc:
         raise ConfigError(f"不是数字：{exc}") from None
@@ -166,16 +129,15 @@ def load(env_file: Path | None = None, environ: dict[str, str] | None = None) ->
         host=env.get("HOST", "127.0.0.1"), port=port, data_dir=Path(env.get("DATA_DIR", "data")),
         password=env.get("PASSWORD", ""), login_email=env.get("LOGIN_EMAIL", "").strip().lower(), user_name=env.get("USER_NAME", "").strip()[:60],
         system_prompt=env.get("SYSTEM_PROMPT", ""),
-        workspace=os.path.expanduser(workspace), agent_idle_minutes=idle,
-        providers=tuple(providers), agents=tuple(agents), files_roots=roots,
-        trust_proxy=_yes(env.get("TRUST_PROXY", "")), notify_webhook=env.get("NOTIFY_WEBHOOK", "").strip(),
+        workspace=os.path.expanduser(workspace),
+        providers=tuple(providers), files_roots=roots,
+        trust_proxy=_yes(env.get("TRUST_PROXY", "")),
         rich_replies=_yes(env.get("RICH_REPLIES", "true")), upload_mb=max(upload_mb, 1),
         brand_name=env.get("BRAND_NAME", "").strip()[:40] or "AgentWebUI", brand_logo=env.get("BRAND_LOGO", "").strip(),
         brand_greeting=env.get("BRAND_GREETING", "").strip()[:120], brand_accent=env.get("BRAND_ACCENT", "").strip(),
-        brand_theme=env.get("BRAND_THEME", "").strip(),
+        brand_theme=env.get("BRAND_THEME", "").strip() or "system",
         embed_secret=env.get("EMBED_SECRET", "").strip(),
-        frame_ancestors=tuple(env.get("FRAME_ANCESTORS", "").split()),
-        lock_model=_yes(env.get("LOCK_MODEL", "")), lock_folder=_yes(env.get("LOCK_FOLDER", "")))
+        frame_ancestors=tuple(env.get("FRAME_ANCESTORS", "").split()))
     if not settings.password and not is_loopback(settings.host):
         raise ConfigError(f"HOST={settings.host} 可被其他机器访问：请在 .env 中设置 PASSWORD")
     if settings.login_email and not settings.password:

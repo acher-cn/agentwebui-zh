@@ -1,15 +1,8 @@
-# AgentWebUI with Claude Code and Codex. See README › Docker. Published as ghcr.io/hackershostel/agentwebui;
-# the -slim tags are built with AGENTS= and have no agents (or Node.js), only model providers.
+# AgentWebUI: model chat, workspace files and voice. No agents, no Node.js, no Git.
+# Build this checkout with: docker build -t agentwebui:local .
 FROM python:3.12-slim
 
-ARG AGENTS="claude,codex"
-RUN apt-get update && apt-get install -y --no-install-recommends git curl ca-certificates openssh-client \
-    && if [ -n "$AGENTS" ]; then \
-         curl -fsSL https://deb.nodesource.com/setup_22.x | bash - && apt-get install -y --no-install-recommends nodejs \
-         && case ",$AGENTS," in *",claude,"*) npm install -g @anthropic-ai/claude-code @agentclientprotocol/claude-agent-acp;; esac \
-         && case ",$AGENTS," in *",codex,"*) npm install -g @openai/codex @agentclientprotocol/codex-acp;; esac \
-         && npm cache clean --force; \
-       fi \
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
 RUN useradd --create-home --uid 1000 agentwebui && mkdir -p /data /work && chown agentwebui /data /work

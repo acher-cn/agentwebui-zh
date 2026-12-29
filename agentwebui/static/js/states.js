@@ -1,7 +1,7 @@
 // App states (System states board): not found, page error, offline banner, loading, and sign in.
 import { html, useState, store, useStore, api, copyText } from './lib.js';
 
-const brandName = () => document.title || 'AgentWebUI';
+const brandName = () => document.title || 'AI 对话';
 import { Icon } from './icons.js';
 import { BrandLogo } from './brand.js';
 import { newChat, openPalette } from './actions.js';
@@ -27,7 +27,7 @@ export function SystemState({ kind, detail }) {
 export function OfflineBanner() {
   const offline = useStore((s) => s.offline);
   if (!offline) return null;
-  return html`<div role="status" class="banner warn"><${Icon} name="offline" /><span>你已离线，或服务器已停止。恢复响应后才能发送。</span></div>`;
+  return html`<div role="status" class="banner warn"><${Icon} name="offline" /><span>连接已断开，恢复后才能发送。</span></div>`;
 }
 
 export function Loading() {
@@ -53,8 +53,8 @@ export function SignIn() {
       window.dispatchEvent(new Event('awl:signed-in'));
     } catch (err) {
       setError(err.status !== 401 ? err.message
-        : emailRequired ? '邮箱或密码不对，请使用控制台为这台服务器显示的邮箱和密码。'
-          : '密码不对，它是服务器 .env 文件里设置的 PASSWORD。');
+        : emailRequired ? '邮箱或密码不对，请重试。'
+          : '密码不对，请重试。');
     } finally { setBusy(false); }
   };
   return html`<div class="signin">
@@ -62,7 +62,7 @@ export function SignIn() {
       <div class="signin-brand"><${BrandLogo} size=${26} /><span>${brandName()}</span></div>
       <div class="signin-center">
         <div class="signin-form">
-          <div><h1>欢迎回来</h1><p>登录你的 ${brandName()} 服务器。</p></div>
+          <div><h1>欢迎回来</h1><p>登录后继续使用 ${brandName()}。</p></div>
           <form onSubmit=${submit} style="display: flex; flex-direction: column; gap: 14px">
             ${emailRequired && html`<div class="f"><label for="em">邮箱</label>
               <input id="em" class=${error ? 'inp err' : 'inp'} type="email" autocomplete="username" value=${email}
@@ -74,11 +74,11 @@ export function SignIn() {
             <button class="btn btn-p btn-lg" type="submit" disabled=${busy || !password || (emailRequired && !email)} style="margin-top: 4px">${busy ? '登录中…' : '登录'}</button>
           </form>
           <p style="margin: 0; text-align: center; font-size: 13px; color: var(--tx-3)">${emailRequired
-            ? '忘了？控制台会显示这台服务器的邮箱和密码。'
-            : '忘了？服务器管理员可以在 .env 里修改 PASSWORD。'}</p>
+            ? '忘了？请联系管理员重置。'
+            : '忘了？请联系管理员重置。'}</p>
         </div>
       </div>
-      <div class="signin-foot"><span>${location.host}</span><span style="margin-left: auto">自托管 · 对话只保存在这台服务器上</span></div>
+      <div class="signin-foot"><span style="margin-left: auto">你的对话只保存在这里</span></div>
     </main>
     <aside class="brandside" aria-hidden="true">
       <div class="preview">
@@ -94,8 +94,8 @@ export function SignIn() {
         <div style="font-size: 26px; font-weight: 600; letter-spacing: -0.03em; line-height: 1.2">你用的所有模型，都在你自己的地方。</div>
         <div class="brand-points">
           <span><${Icon} name="model" />云端与本地模型并排使用</span>
-          <span><${Icon} name="agent" />Claude Code、Codex、Hermes 等智能体在同一个对话里</span>
-          <span><${Icon} name="locked" />运行在你自己的机器上，一个 .env 文件即可配置</span>
+          <span><${Icon} name="chat" />对话、文件和历史记录都在一处</span>
+          <span><${Icon} name="locked" />你的对话和文件只保存在这里</span>
         </div>
       </div>
     </aside>

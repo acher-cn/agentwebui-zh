@@ -14,7 +14,7 @@ Environment=HOME=/home/agentwebui
 ExecStart=/opt/agentwebui/.venv/bin/agentwebui
 Restart=on-failure
 RestartSec=3
-# Agents run as this user, so they may write only its home and the data folder.
+# The app runs as this user, so it may write only its home and the data folder.
 NoNewPrivileges=true
 ProtectSystem=full
 ProtectHome=tmpfs

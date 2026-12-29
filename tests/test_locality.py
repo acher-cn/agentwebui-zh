@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import ipaddress
 import time
 
@@ -234,6 +235,7 @@ def test_provider_local_is_read_from_env(tmp_path):
 # --- the API, and never waiting ------------------------------------------------------------------------------------
 
 async def test_config_never_waits_on_a_check(tmp_path, client_for, monkeypatch):
+    from agentwebui.providers import opaque_id
     from .conftest import make_settings
     stuck = asyncio.Event()
 
@@ -247,13 +249,13 @@ async def test_config_never_waits_on_a_check(tmp_path, client_for, monkeypatch):
     started = time.monotonic()
     body = await (await client.get("/api/config")).json()
     assert time.monotonic() - started < 2
-    assert body["providers"][0]["checking"] is True and body["providers"][0]["why"] == "检查中…"
-    assert body["models"] == [{"id": "slow/m", "provider": "slow", "provider_name": "Slow", "model": "m",
-                               "local": False, "why": "检查中…"}]
+    assert body["models_checking"] is True and "providers" not in body
+    assert body["models"] == [{"id": f"{opaque_id('slow')}/m", "model": "m", "local": False}]
+    assert "slow.example" not in json.dumps(body)
     stuck.set()
 
 
-async def test_config_reports_the_endpoint_engine_and_why_of_each_model(tmp_path, client_for, aiohttp_server):
+async def test_config_marks_only_the_local_models(tmp_path, client_for, aiohttp_server):
     from agentwebui.server import PROVIDERS
     from .conftest import make_settings
     ollama = await aiohttp_server(engine_app("ollama"))
@@ -264,9 +266,8 @@ async def test_config_reports_the_endpoint_engine_and_why_of_each_model(tmp_path
     client = await client_for(settings.__class__(**{**settings.__dict__, "providers": providers}))
     await client.server.app[PROVIDERS].locality.check_all()
     body = await (await client.get("/api/config")).json()
-    summary = {p["id"]: p for p in body["providers"]}
-    assert (summary["ollama"]["endpoint"], summary["ollama"]["engine"], summary["ollama"]["local"]) == \
-        ("machine", "Ollama", True)
-    assert (summary["proxy"]["endpoint"], summary["proxy"]["local"]) == ("machine", False)
-    local = {m["id"]: m["local"] for m in body["models"]}
-    assert local == {"ollama/gpt-oss:120b-cloud": False, "ollama/llama3.2:latest": True, "proxy/gpt-4o": False}
+    assert "providers" not in body
+    local = {m["model"]: m["local"] for m in body["models"]}
+    assert local == {"gpt-oss:120b-cloud": False, "llama3.2:latest": True, "gpt-4o": False}
+    # The engine and address behind the answer stay on the server.
+    assert "Ollama" not in json.dumps(body) and "127.0.0.1" not in json.dumps(body["models"])

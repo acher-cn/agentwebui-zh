@@ -2,26 +2,18 @@
 Skipped without Playwright: `pip install -e '.[dev,browser]' && playwright install chromium`."""
 from __future__ import annotations
 
-import sys
-from dataclasses import replace
-
 import pytest
 
-from agentwebui.config import Agent
 from agentwebui.server import create_app
-
-from .conftest import FAKE_AGENT
 
 playwright = pytest.importorskip("playwright.async_api")
 
 
 @pytest.fixture
-async def page(settings_for, aiohttp_server, tmp_path):
-    """The home page, open in Chromium, with an agent that echoes and one that never finishes. An error that nothing
-    in the client caught fails the test."""
-    agents = tuple(Agent(mode, mode.title(), ("env", f"FAKE_MODE={mode}", sys.executable, FAKE_AGENT), str(tmp_path))
-                   for mode in ("echo", "slow"))
-    server = await aiohttp_server(create_app(replace(settings_for(), agents=agents)))
+async def page(settings_for, fake_openai, aiohttp_server):
+    """The home page, open in Chromium, with a fake model provider. An error that nothing in the client caught
+    fails the test."""
+    server = await aiohttp_server(create_app(settings_for(fake_openai=fake_openai)))
     async with playwright.async_playwright() as p:
         browser = await p.chromium.launch()
         page = await browser.new_page()
@@ -35,8 +27,9 @@ async def page(settings_for, aiohttp_server, tmp_path):
     assert errors == []
 
 
-async def new_chat(page, agent: str) -> str:
-    chat = await (await page.request.post(f"{page.url.split('#')[0]}api/chats", data={"target": f"agent:{agent}"})).json()
+async def new_chat(page, model: str = "small") -> str:
+    chat = await (await page.request.post(f"{page.url.split('#')[0]}api/chats",
+                                          data={"target": f"model:local/{model}"})).json()
     return chat["id"]
 
 
@@ -50,30 +43,29 @@ async def say(page, text: str) -> None:
 
 
 async def test_a_reply_shows_and_is_there_after_switching_chats(page):
-    first, second = await new_chat(page, "echo"), await new_chat(page, "echo")
+    first, second = await new_chat(page), await new_chat(page)
     await show(page, first)
     await say(page, "one fish")
-    await page.wait_for_selector(".msg-ai >> text=one fish")
+    await page.wait_for_selector(".msg-ai >> text=Hello there")
     await show(page, second)
     await page.wait_for_selector(".msg-ai", state="detached")
     await say(page, "two fish")
-    await page.wait_for_selector(".msg-ai >> text=two fish")
+    await page.wait_for_selector(".msg-ai >> text=Hello there")
     await show(page, first)
-    await page.wait_for_selector(".msg-ai >> text=one fish")
+    await page.wait_for_selector(".msg-ai >> text=Hello there")
 
 
 async def test_leaving_and_reopening_a_chat_that_is_still_running(page):
-    done, running = await new_chat(page, "echo"), await new_chat(page, "slow")
+    done, running = await new_chat(page), await new_chat(page, "slow")
     await show(page, done)
     await say(page, "one fish")
-    await page.wait_for_selector(".msg-ai >> text=one fish")
+    await page.wait_for_selector(".msg-ai >> text=Hello there")
     await show(page, running)
     await page.wait_for_selector(".msg-ai", state="detached")
     await say(page, "take your time")
-    await page.wait_for_selector("[aria-label='Stop reply']")
+    await page.wait_for_selector("[aria-label='停止回复']")
     await show(page, done)
-    await page.wait_for_selector(".msg-ai >> text=one fish")
+    await page.wait_for_selector(".msg-ai >> text=Hello there")
     await show(page, running)
-    await page.wait_for_selector("[aria-label='Stop reply']")
-    await show(page, done)
-    await page.wait_for_selector(".msg-ai >> text=one fish")
+    await page.wait_for_selector("[aria-label='停止回复']")
+    await page.click("[aria-label='停止回复']")

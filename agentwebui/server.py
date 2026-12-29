@@ -11,6 +11,7 @@ import json
 import logging
 import mimetypes
 import os
+import re
 import secrets
 import time
 from pathlib import Path
@@ -20,34 +21,29 @@ import aiohttp
 from aiohttp import web
 
 from . import __version__, workspace
-from .acp import AgentError, AgentProcess, Agents, Session, choices_of, restrict_models
-from .config import Agent, Settings, is_loopback
-from .provider_switch import ProviderSwitchError, read_provider_state, switch_provider
-from .providers import ProviderError, Providers
+from .config import Settings, is_loopback
+from .providers import ProviderError, Providers, opaque_id
 from .store import Store
 from .turns import Turn
 
 log = logging.getLogger("agentwebui")
 STATIC = Path(__file__).parent / "static"
 COOKIE = "awl_session"
-CANCEL_GRACE = 15
 OPEN_PATHS = {"/", "/embed", "/api/health", "/api/session", "/api/login", "/manifest.webmanifest", "/brand/logo"}
 EMBED_MAX_AGE = 300  # seconds an /embed link may live
 TEXT_INLINE = 200 * 1024  # a text attachment up to this size goes into a model chat as text
 LOGIN_TRIES, LOGIN_WINDOW = 8, 600
-# Shown to a model (with the system prompt) and to an agent (before its first prompt), so a reply can use the
-# page's picker, images and file cards. RICH_REPLIES=false in .env leaves it out.
+# Shown to a model with the system prompt, so a reply can use the page's picker, images and file cards.
+# RICH_REPLIES=false in .env leaves it out.
 RICH_NOTE = """你正在通过 AgentWebUI 与用户对话，这是一个能渲染 Markdown 的聊天页面。它还能显示：
 - 选择器。当让用户做个简短选择确实有帮助时，在回复末尾加一个语言为 `choices` 的代码块，里面放 JSON：{"question": "…", "type": "single", "options": ["A", "B"]}。类型：single、multi（可选 "min"/"max"）、confirm、text、scale（"min"、"max"、"labels"）、number（"min"、"max"、"unit"）、date、select（长列表）、rank。多个问题一起问：{"questions": [ … ]}。用户的回答会作为下一条消息发回来。
-- 图片：Markdown ![说明](url)。{files}
+- 图片：Markdown ![说明](url)。
 - 可下载文件：一个语言为 `file` 并带文件名的代码块，比如 ```file name="report.csv"，里面放文件文本。"""
-AGENT_FILES = "工作文件夹里的文件路径也可以用，所以你生成图片、图表或文档后，用 ![名称](路径) 展示，或用 [名称](路径) 提供下载。"
 
 SETTINGS = web.AppKey("settings", Settings)
 STORE = web.AppKey("store", Store)
 TEMP = web.AppKey("temp", Store)
 PROVIDERS = web.AppKey("providers", Providers)
-AGENTS = web.AppKey("agents", Agents)
 TURNS = web.AppKey("turns", dict)
 TOKEN = web.AppKey("token", str)
 HTTP = web.AppKey("http", aiohttp.ClientSession)
@@ -61,18 +57,6 @@ def create_app(settings: Settings) -> web.Application:
     app[SETTINGS] = settings
     app[STORE] = Store(settings.data_dir / "chats.db")
     app[TEMP] = Store(":memory:")  # temporary chats: never written to disk, gone on restart
-    app[AGENTS] = Agents(settings.agents, settings.agent_idle_minutes)
-    for process in app[AGENTS].processes.values():
-        process.on_options = app[STORE].set_agent_options
-        process.on_quota = app[STORE].set_agent_quota
-        process.quota = app[STORE].agent_quota(process.spec.id)
-        process.quota_stale = process.quota is not None
-    for agent in settings.agents:
-        # Options cached before AGENT_<ID>_MODELS changed still list the old models; everything cached after this
-        # comes from a session, which applies the list itself.
-        cached = app[STORE].agent_options(agent.id)
-        if agent.models and cached is not None:
-            app[STORE].set_agent_options(agent.id, restrict_models(cached, agent.models))
     app[TURNS] = {}
     app[LOGINS] = {}
     app[EMBEDS] = {}
@@ -91,9 +75,6 @@ def create_app(settings: Settings) -> web.Application:
         web.post("/api/login", login),
         web.post("/api/logout", logout),
         web.get("/api/config", config),
-        web.get("/api/agents/{id}/options", agent_options),
-        web.post("/api/agents/{id}/provider", switch_agent_provider),
-        web.get("/api/agents/{id}/quota", agent_quota),
         web.get("/api/chats", list_chats),
         web.post("/api/chats", create_chat),
         web.get("/api/chats/{id}", get_chat),
@@ -104,11 +85,8 @@ def create_app(settings: Settings) -> web.Application:
         web.post("/api/chats/{id}/messages", send_message),
         web.post("/api/chats/{id}/retry", retry_reply),
         web.post("/api/chats/{id}/version", show_version),
-        web.post("/api/chats/{id}/mode", set_mode),
-        web.post("/api/chats/{id}/config", set_config),
         web.get("/api/chats/{id}/events", follow_chat),
         web.post("/api/chats/{id}/cancel", cancel_chat),
-        web.post("/api/chats/{id}/permissions/{question}", answer_permission),
         web.get("/api/chats/{id}/local", chat_local_file),
         web.post("/api/files", upload_file),
         web.get("/api/files/{id}", get_file),
@@ -127,15 +105,6 @@ def create_app(settings: Settings) -> web.Application:
         web.post("/api/fs/delete", fs_delete),
         web.get("/api/fs/find", fs_find),
         web.get("/api/fs/grep", fs_grep),
-        web.get("/api/git/status", git_status),
-        web.get("/api/git/diff", git_diff),
-        web.get("/api/git/log", git_log),
-        web.get("/api/git/branches", git_branches),
-        web.post("/api/git/commit", git_commit),
-        web.post("/api/git/switch", git_switch),
-        web.post("/api/git/sync", git_sync),
-        web.post("/api/git/init", git_init),
-        web.post("/api/git/clone", git_clone),
         web.static(f"/assets/{app[ASSETS]}", STATIC),
         web.static("/assets", STATIC),
     ])
@@ -147,13 +116,11 @@ async def _lifetime(app: web.Application):
     app[HTTP] = http
     app[PROVIDERS] = Providers(app[SETTINGS].providers, http)
     app[PROVIDERS].locality.start()  # in the background: no page waits for these checks
-    app[AGENTS].start_reaper()
     yield
     for turn in list(app[TURNS].values()):
         if turn.task:
             turn.task.cancel()
     await asyncio.gather(*(t.task for t in app[TURNS].values() if t.task), return_exceptions=True)
-    await app[AGENTS].close()
     await app[PROVIDERS].locality.close()
     await http.close()
     app[STORE].close()
@@ -205,7 +172,7 @@ async def embed(request: web.Request) -> web.Response:
     EMBED_SECRET, then open the app. Each link works once and for at most five minutes."""
     settings = request.app[SETTINGS]
     if not settings.embed_secret:
-        return _error(404, "此服务器未配置 EMBED_SECRET")
+        return _error(404, "这个入口还没有开通")
     text, _, signature = request.query.get("token", "").partition(".")
     expected = hmac.new(settings.embed_secret.encode(), text.encode(), hashlib.sha256).hexdigest()
     if not text or not hmac.compare_digest(signature, expected):
@@ -256,13 +223,13 @@ async def guard(request: web.Request, handler):
     settings = request.app[SETTINGS]
     if not settings.password and not is_loopback(request.host.rsplit(":", 1)[0].strip("[]")):
         # Without a password only this machine may talk to us; this also refuses DNS-rebinding pages.
-        return _error(403, "此服务器仅接受本机（localhost）访问")
+        return _error(403, "这个页面只能在这台电脑上打开")
     if request.method not in ("GET", "HEAD"):
         origin = request.headers.get("Origin")
         if origin and origin.split("://", 1)[-1] != request.host:
             return _error(403, "已拒绝跨站请求")
         if request.can_read_body and request.content_type != "application/json":
-            return _error(415, "请发送 JSON")
+            return _error(415, "请求格式不对")
     if settings.password and request.path not in OPEN_PATHS and not request.path.startswith("/assets/"):
         if not hmac.compare_digest(request.cookies.get(COOKIE, ""), request.app[TOKEN]):
             return _error(401, "请先登录")
@@ -280,9 +247,9 @@ async def _body(request: web.Request) -> dict[str, Any]:
     try:
         body = await request.json()
     except ValueError:
-        raise web.HTTPBadRequest(text=json.dumps({"error": "JSON 无效"}), content_type="application/json")
+        raise web.HTTPBadRequest(text=json.dumps({"error": "请求格式不对"}), content_type="application/json")
     if not isinstance(body, dict):
-        raise web.HTTPBadRequest(text=json.dumps({"error": "请求体应为 JSON 对象"}), content_type="application/json")
+        raise web.HTTPBadRequest(text=json.dumps({"error": "请求格式不对"}), content_type="application/json")
     return body
 
 
@@ -290,9 +257,11 @@ def _store(app: web.Application, chat_id: str) -> Store:
     return app[TEMP] if chat_id.startswith("t") else app[STORE]
 
 
-def _chat_or_404(request: web.Request) -> dict[str, Any]:
+def _chat_or_404(request: web.Request, allow_legacy: bool = False) -> dict[str, Any]:
     chat_id = request.match_info["id"]
     chat = _store(request.app, chat_id).get_chat(chat_id)
+    if chat is not None and chat["kind"] != "model" and not allow_legacy:
+        chat = None  # a chat from before agents were removed: kept in the database, never shown or continued
     if chat is None:
         raise web.HTTPNotFound(text=json.dumps({"error": "对话不存在"}), content_type="application/json")
     return chat
@@ -303,7 +272,7 @@ async def index(request: web.Request) -> web.Response:
     the page is marked so the client shows that logo instead of the one in each theme's ink."""
     settings = request.app[SETTINGS]
     page = (STATIC / "index.html").read_text(encoding="utf-8")
-    page = page.replace("<title>AgentWebUI</title>", f"<title>{_html(settings.brand_name)}</title>")
+    page = re.sub(r"<title>.*?</title>", f"<title>{_html(settings.brand_name)}</title>", page, count=1)
     page = page.replace('<html lang="en" class="app">', '<html lang="zh-CN" class="app">')
     if settings.brand_logo:
         page = page.replace('<html lang="zh-CN" class="app">', '<html lang="zh-CN" class="app" data-own-logo>')
@@ -386,22 +355,14 @@ async def logout(request: web.Request) -> web.Response:
 
 async def config(request: web.Request) -> web.Response:
     settings = request.app[SETTINGS]
-    agents = request.app[AGENTS]
-    store = request.app[STORE]
     if request.query.get("refresh"):
         request.app[PROVIDERS].forget()
-    agent_rows = []
-    for a in settings.agents:
-        agent_rows.append({
-            "id": a.id, "name": a.name, "cwd": a.cwd, "command": " ".join(a.command), "model": a.model,
-            "running": agents.get(a.id).running, "options": store.agent_options(a.id),
-            "quota": agents.get(a.id).quota, "quotaStale": agents.get(a.id).quota_stale,
-            "provider": await _agent_provider(a),
-        })
+    catalog = await request.app[PROVIDERS].catalog()
+    # No agents, no providers: the page gets models (under opaque ids) and nothing that names where they run.
     return web.json_response({
-        "models": await request.app[PROVIDERS].models(),
-        "providers": await request.app[PROVIDERS].summary(),
-        "agents": agent_rows,
+        "models": catalog["models"],
+        "models_error": catalog["error"],
+        "models_checking": catalog["checking"],
         "workspace": settings.workspace,
         "roots": workspace.roots(settings),
         "user_name": settings.user_name,
@@ -409,102 +370,47 @@ async def config(request: web.Request) -> web.Response:
         "system_prompt": bool(settings.system_prompt),
         "rich_replies": settings.rich_replies,
         "upload_mb": settings.upload_mb,
-        "webhook": bool(settings.notify_webhook),
         "brand": {"name": settings.brand_name, "logo": "/brand/logo", "greeting": settings.brand_greeting,
                   "accent": settings.brand_accent, "theme": settings.brand_theme},
-        "lock_model": settings.lock_model,
-        "lock_folder": settings.lock_folder,
         "version": __version__,
     })
 
 
-async def _agent_provider(agent: Agent) -> dict[str, Any] | None:
-    if not agent.provider_command:
+def _public_target(app: web.Application, target: str) -> str:
+    """A stored "<provider>/<model>" as the page may see it: "<opaque>/<model>"."""
+    provider_id, _, model = target.partition("/")
+    return f"{opaque_id(provider_id)}/{model}" if model else target
+
+
+def _resolve_target(app: web.Application, raw: Any) -> str | None:
+    """ "model:<opaque>/<model>" from the page, as the stored "<provider>/<model>"; None when it names no model.
+
+    The provider id itself is also accepted, so a target saved by an older page still works; it is never sent back.
+    """
+    kind, _, target = str(raw or "").partition(":")
+    if kind != "model":
         return None
-    try:
-        return await read_provider_state(agent)
-    except ProviderSwitchError as exc:
-        log.warning("provider state for agent %s: %s", agent.id, exc)
-        return {"current": None, "providers": [], "error": str(exc)}
+    head, _, model = target.partition("/")
+    if not model:
+        return None
+    providers = app[SETTINGS].providers
+    provider = next((p for p in providers if p.id == head or opaque_id(p.id) == head), None)
+    return f"{provider.id}/{model}" if provider else None
 
 
-async def agent_options(request: web.Request) -> web.Response:
-    """What an agent offers (models, effort, toggles). From the cache, or by starting it once and asking."""
-    settings = request.app[SETTINGS]
-    agent = settings.agent(request.match_info["id"])
-    if agent is None:
-        return _error(404, "智能体不存在")
-    store = request.app[STORE]
-    process = request.app[AGENTS].get(agent.id)
-    assert process is not None
-    cached = store.agent_options(agent.id)
-    if cached is not None and not request.query.get("refresh"):
-        return web.json_response({"options": cached, "quota": process.quota,
-                                  "quotaStale": process.quota_stale})
-    try:
-        _, session, _ = await process.open(agent.cwd if os.path.isdir(agent.cwd) else settings.workspace)
-    except AgentError as exc:
-        return _error(502, str(exc))
-    options = session.config or []
-    store.set_agent_options(agent.id, options)
-    return web.json_response({"options": options, "quota": process.quota,
-                              "quotaStale": process.quota_stale})
-
-
-async def switch_agent_provider(request: web.Request) -> web.Response:
-    """Switch the provider for new sessions, then drop the old agent and its cached model list."""
-    settings = request.app[SETTINGS]
-    agent = settings.agent(request.match_info["id"])
-    if agent is None:
-        return _error(404, "智能体不存在")
-    if not agent.provider_command:
-        return _error(409, "此智能体未配置服务商切换工具")
-    body = await _body(request)
-    provider_id = body.get("provider")
-    if not isinstance(provider_id, str) or not provider_id.strip() or len(provider_id) > 80:
-        return _error(422, "provider 必须是该智能体的服务商之一")
-    provider_id = provider_id.strip()
-    process = request.app[AGENTS].get(agent.id)
-    assert process is not None
-    async with process.lock:
-        if process.busy:
-            return _error(409, "请先停止正在生成的回复，再切换服务商")
-        try:
-            before = await read_provider_state(agent)
-        except ProviderSwitchError as exc:
-            return _error(502, str(exc))
-        if provider_id not in {option["id"] for option in before["providers"]}:
-            return _error(422, "未知的服务商")
-        if provider_id != before["current"]:
-            try:
-                await switch_provider(agent, provider_id)
-            except ProviderSwitchError as exc:
-                return _error(502, str(exc))
-            await process.stop()
-            request.app[STORE].clear_agent_options(agent.id)
-            request.app[TEMP].clear_agent_options(agent.id)
-    return web.json_response({"provider": await _agent_provider(agent)})
-
-
-async def agent_quota(request: web.Request) -> web.Response:
-    """The last reported quota; with ?refresh=1, a running agent is asked for a fresh report first.
-
-    The page polls this, so it neither starts a stopped agent nor counts as use: idle agents still stop."""
-    settings = request.app[SETTINGS]
-    agent = settings.agent(request.match_info["id"])
-    if agent is None:
-        return _error(404, "智能体不存在")
-    process = request.app[AGENTS].get(agent.id)
-    assert process is not None
-    if request.query.get("refresh"):
-        await process.refresh_quota()
-    return web.json_response({"quota": process.quota, "quotaStale": process.quota_stale})
+def _public_message(message: dict[str, Any]) -> dict[str, Any]:
+    """A saved message as the page may see it: meta names the model only, never its provider."""
+    meta = dict(message.get("meta") or {})
+    if isinstance(meta.get("model"), str) and "/" in meta["model"]:
+        meta["model"] = meta["model"].partition("/")[2]
+    meta.pop("agent", None)
+    meta.pop("agent_model", None)
+    return {**message, "meta": meta}
 
 
 def _live(app: web.Application, chat: dict[str, Any]) -> dict[str, Any]:
-    turn = app[TURNS].get(chat["id"])
-    return {**chat, "running": turn is not None, "waiting": bool(turn and turn.waiting),
-            "temporary": chat["id"].startswith("t")}
+    return {**chat, "target": _public_target(app, chat["target"]),
+            "running": chat["id"] in app[TURNS], "temporary": chat["id"].startswith("t")}
 
 
 async def list_chats(request: web.Request) -> web.Response:
@@ -531,80 +437,32 @@ def _model_params(raw: Any) -> dict[str, Any]:
 
 
 async def create_chat(request: web.Request) -> web.Response:
-    settings = request.app[SETTINGS]
     store = request.app[STORE]
     body = await _body(request)
-    kind, _, target = str(body.get("target", "")).partition(":")
+    target = _resolve_target(request.app, body.get("target"))
+    if target is None:
+        return _error(422, "请选择一个模型")
     project_id = str(body.get("project_id") or "")
-    project = store.get_project(project_id) if project_id else None
-    if project_id and project is None:
+    if project_id and store.get_project(project_id) is None:
         return _error(422, "项目不存在")
-    cwd, chat_config = "", {}
-    if kind == "model":
-        provider_id, _, model = target.partition("/")
-        if settings.provider(provider_id) is None or not model:
-            return _error(422, f"未知模型 {target!r}")
-        chat_config = _model_params(body.get("config"))
-    elif kind == "agent":
-        agent = settings.agent(target)
-        if agent is None:
-            return _error(422, f"未知智能体 {target!r}")
-        chosen = None if settings.lock_folder else body.get("cwd") or (project and project["folder"])
-        cwd = os.path.expanduser(str(chosen or agent.cwd))
-        if not os.path.isdir(cwd):
-            return _error(422, f"{cwd} 不是文件夹")
-        cwd = str(Path(cwd).resolve())
-        if not settings.allowed(cwd):
-            return _error(403, f"{cwd} 不在此服务器共享的文件夹范围内（FILES_ROOTS）")
-        raw = body.get("config")
-        chat_config = {str(k): v for k, v in raw.items() if isinstance(v, (str, bool))} if isinstance(raw, dict) else {}
-        if settings.lock_model:
-            chat_config = {k: v for k, v in chat_config.items() if not _is_model_option(store.agent_options(agent.id), k)}
-        if agent.model and "model" not in chat_config:
-            chat_config["model"] = agent.model
-    else:
-        return _error(422, "target 必须是 model:<provider>/<model> 或 agent:<id>")
     temporary = bool(body.get("temporary"))
     chat = (request.app[TEMP] if temporary else store).create_chat(
-        kind, target, cwd, str(body.get("title") or "")[:200], chat_config, project_id, "t" if temporary else "")
+        target, str(body.get("title") or "")[:200], _model_params(body.get("config")), project_id,
+        "t" if temporary else "")
     return web.json_response(_live(request.app, chat), status=201)
-
-
-def _is_model_option(options: list[dict[str, Any]] | None, option_id: str) -> bool:
-    """Whether an agent option picks the model: the legacy `model` id, or an option in the model category."""
-    return option_id == "model" or any(o.get("id") == option_id and o.get("category") == "model" for o in options or [])
-
-
-def _overlay(options: list[dict[str, Any]] | None, values: dict[str, Any]) -> list[dict[str, Any]] | None:
-    """Cached agent options with this chat's stored choices shown as current."""
-    if options is None:
-        return None
-    out = []
-    for option in options:
-        value = values.get(option["id"], values.get(option.get("category") or "\0"))
-        if value is not None and (option["type"] == "boolean") == isinstance(value, bool):
-            if option["type"] == "boolean" or str(value) in {c["value"] for c in choices_of(option)}:
-                option = {**option, "currentValue": value}
-        out.append(option)
-    return out
 
 
 async def get_chat(request: web.Request) -> web.Response:
     chat = _chat_or_404(request)
     store = _store(request.app, chat["id"])
-    body = {**_live(request.app, chat), "messages": store.messages(chat["id"])}
-    if chat["kind"] == "agent":
-        process = request.app[AGENTS].get(chat["target"])
-        state = process.state(chat["session_id"]) if process else None
-        if state is not None and state["config"] is None:
-            state["config"] = _overlay(request.app[STORE].agent_options(chat["target"]), chat["config"])
-        body["agent"] = state
+    body = {**_live(request.app, chat),
+            "messages": [_public_message(m) for m in store.messages(chat["id"])]}
     return web.json_response(body)
 
 
 async def update_chat(request: web.Request) -> web.Response:
-    """Rename, pin, archive or move a chat to a project; move a model chat to another model or change its
-    settings (its history is plain messages, so any model reads it)."""
+    """Rename, pin, archive or move a chat to a project, move it to another model, or change its settings
+    (its history is plain messages, so any model reads it)."""
     chat = _chat_or_404(request)
     store = _store(request.app, chat["id"])
     body = await _body(request)
@@ -620,16 +478,11 @@ async def update_chat(request: web.Request) -> web.Response:
             return _error(422, "项目不存在")
         fields["project_id"] = project_id
     if "config" in body:
-        if chat["kind"] != "model":
-            return _error(422, "请通过 /config 修改智能体的选项")
         fields["config"] = _model_params(body["config"])
     if "target" in body:
-        kind, _, target = str(body["target"]).partition(":")
-        provider_id, _, model = target.partition("/")
-        if chat["kind"] != "model" or kind != "model":
-            return _error(422, "只有模型对话才能切换到其他模型")
-        if request.app[SETTINGS].provider(provider_id) is None or not model:
-            return _error(422, f"未知模型 {target!r}")
+        target = _resolve_target(request.app, body["target"])
+        if target is None:
+            return _error(422, "请选择一个模型")
         if chat["id"] in request.app[TURNS]:
             return _error(409, "此对话中仍有回复正在生成")
         fields["target"] = target
@@ -638,7 +491,7 @@ async def update_chat(request: web.Request) -> web.Response:
 
 
 async def delete_chat(request: web.Request) -> web.Response:
-    chat = _chat_or_404(request)
+    chat = _chat_or_404(request, allow_legacy=True)  # even a legacy chat can still be deleted by id
     if chat["id"] in request.app[TURNS]:
         return _error(409, "请先停止回复")
     files = _store(request.app, chat["id"]).delete_chat(chat["id"])
@@ -687,12 +540,10 @@ async def send_message(request: web.Request) -> web.StreamResponse:
         edited = store.get_message(chat["id"], int(body["edit"])) if str(body["edit"]).isdigit() else None
         if edited is None or edited["role"] != "user":
             return _error(422, "该消息无法编辑")
-        if chat["kind"] == "agent":
-            return _error(422, "智能体会记住对话内容，因此其消息无法编辑")
         parent = edited["parent"]
     request.app[STORE].claim_files([f["id"] for f in files], chat["id"])
     user = store.add_message(chat["id"], "user", text, meta={"files": files} if files else None, parent=parent)
-    user = next((m for m in store.messages(chat["id"]) if m["id"] == user["id"]), user)  # with its versions
+    user = _public_message(next((m for m in store.messages(chat["id"]) if m["id"] == user["id"]), user))
     if not chat["title"]:
         store.update_chat(chat["id"], title=(text.splitlines()[0] if text else files[0]["name"])[:60])
     return await _stream(request, _start(request.app, chat, user, user))
@@ -720,74 +571,16 @@ async def show_version(request: web.Request) -> web.Response:
     message = (await _body(request)).get("message")
     if not isinstance(message, int) or not store.show_version(chat["id"], message):
         return _error(422, "消息不存在")
-    return web.json_response({"messages": store.messages(chat["id"])})
+    return web.json_response({"messages": [_public_message(m) for m in store.messages(chat["id"])]})
 
 
 def _start(app: web.Application, chat: dict[str, Any], message: dict[str, Any], user: dict[str, Any] | None) -> Turn:
-    turn = Turn(chat["id"], save=lambda name, mime, data: _save_blob(app, chat["id"], name, mime, data, "agent"))
+    turn = Turn(chat["id"])
     if user:
         turn.emit("user", message=user)
-    if not chat["id"].startswith("t"):
-        turn.on_ask = lambda: _notify(app, chat, "waiting")
     app[TURNS][chat["id"]] = turn
     turn.task = asyncio.create_task(_run(app, chat, message, turn))
     return turn
-
-
-async def set_mode(request: web.Request) -> web.Response:
-    chat = _chat_or_404(request)
-    process = request.app[AGENTS].get(chat["target"]) if chat["kind"] == "agent" else None
-    if process is None:
-        return _error(422, "只有智能体对话才有模式")
-    try:
-        modes = await process.set_mode(chat["session_id"], str((await _body(request)).get("mode") or ""))
-    except (AgentError, ValueError) as exc:
-        return _error(409, str(exc))
-    return web.json_response({"modes": modes})
-
-
-async def set_config(request: web.Request) -> web.Response:
-    """Change an agent chat's model, effort or a toggle. Kept on the chat, so it survives a restart; applied at
-    once when the agent runs this chat, else when the session opens."""
-    chat = _chat_or_404(request)
-    if chat["kind"] != "agent":
-        return _error(422, "只有智能体对话才有智能体选项")
-    if chat["id"] in request.app[TURNS]:
-        return _error(409, "请在本轮回复结束后再修改")
-    body = await _body(request)
-    config_id, value = str(body.get("id") or ""), body.get("value")
-    if not isinstance(value, (str, bool)):
-        return _error(422, "值必须是文本或 true/false")
-    store = _store(request.app, chat["id"])
-    process = request.app[AGENTS].get(chat["target"])
-    session = process.sessions.get(chat["session_id"]) if process and process.running else None
-    if request.app[SETTINGS].lock_model and _is_model_option(
-            (session.config if session is not None else None) or request.app[STORE].agent_options(chat["target"]),
-            config_id):
-        return _error(403, "此智能体的模型由服务器设定")
-    values = dict(chat["config"])
-    if session is not None and session.config is not None:
-        try:
-            options = await process.set_config(chat["session_id"], config_id, value)  # type: ignore[union-attr]
-        except ValueError as exc:
-            return _error(422, str(exc))
-        except AgentError as exc:
-            return _error(409, str(exc))
-        values = {o["id"]: o["currentValue"] for o in options if o.get("category") != "mode"}
-    else:
-        cached = request.app[STORE].agent_options(chat["target"]) or []
-        option = next((o for o in cached if o["id"] == config_id), None)
-        if option is None:
-            return _error(422, f"选项 {config_id!r} 不存在")
-        if option["type"] == "boolean" and not isinstance(value, bool):
-            return _error(422, f"{option['name']} 只能开启或关闭")
-        if option["type"] == "select" and str(value) not in {c["value"] for c in choices_of(option)}:
-            return _error(422, f"{option['name']} 没有选项值 {value!r}")
-        values.pop(option.get("category") or "\0", None)
-        values[config_id] = value
-        options = _overlay(cached, values) or []
-    store.update_chat(chat["id"], touch=False, config=values)
-    return web.json_response({"config": options})
 
 
 async def follow_chat(request: web.Request) -> web.StreamResponse:
@@ -816,28 +609,11 @@ async def cancel_chat(request: web.Request) -> web.Response:
     if turn is None or turn.task is None:
         return web.Response(status=204)
     turn.cancelled = True
-    turn.cancel_questions()
-    process = request.app[AGENTS].get(chat["target"]) if chat["kind"] == "agent" else None
-    if process is None:
-        turn.task.cancel()
-    else:
-        # ACP: ask the agent to stop and let it end the turn itself; stop waiting if it does not.
-        process.cancel(_store(request.app, chat["id"]).get_chat(chat["id"])["session_id"])  # type: ignore[index]
-        task = turn.task
-        asyncio.get_running_loop().call_later(CANCEL_GRACE, lambda: task.done() or task.cancel())
+    turn.task.cancel()
     return web.Response(status=202)
 
 
-async def answer_permission(request: web.Request) -> web.Response:
-    chat = _chat_or_404(request)
-    turn = request.app[TURNS].get(chat["id"])
-    option = (await _body(request)).get("option")
-    if turn is None or not turn.answer(request.match_info["question"], str(option) if option else None):
-        return _error(404, "该问题已关闭")
-    return web.Response(status=204)
-
-
-# --- files people attach and agents send back ---
+# --- files people attach ---
 def _blob(app: web.Application, file_id: str) -> Path:
     return app[SETTINGS].data_dir / "files" / file_id
 
@@ -854,7 +630,7 @@ def _decode(body: dict[str, Any], limit_mb: int) -> bytes:
     try:
         data = base64.b64decode(str(body.get("data") or ""), validate=True)
     except (binascii.Error, ValueError):
-        raise web.HTTPUnprocessableEntity(text=json.dumps({"error": "data 必须是 base64 编码"}),
+        raise web.HTTPUnprocessableEntity(text=json.dumps({"error": "文件内容读不出来，请重新选择文件"}),
                                           content_type="application/json") from None
     if len(data) > limit_mb * 1024 * 1024:
         raise web.HTTPRequestEntityTooLarge(max_size=limit_mb * 1024 * 1024, actual_size=len(data),
@@ -903,25 +679,30 @@ async def get_file(request: web.Request) -> web.StreamResponse:
 
 
 async def chat_local_file(request: web.Request) -> web.StreamResponse:
-    """A file an agent wrote or names, served from the chat's folder (or another shared folder)."""
-    chat = _chat_or_404(request)
+    """A file a reply names, served from the shared folders (a relative path is read from WORKSPACE_DIR)."""
+    _chat_or_404(request)
     raw = request.query.get("path", "")
     if not raw:
-        return _error(422, "必须提供 path")
-    base = Path(chat["cwd"] or request.app[SETTINGS].workspace)
-    path = (base / os.path.expanduser(raw)).resolve()
-    inside = chat["cwd"] and (path == Path(chat["cwd"]) or Path(chat["cwd"]) in path.parents)
-    if not inside and not request.app[SETTINGS].allowed(str(path)):
-        return _error(403, "该文件不在此对话的文件夹内")
+        return _error(422, "没有指定文件")
+    path = (Path(request.app[SETTINGS].workspace) / os.path.expanduser(raw)).resolve()
+    if not request.app[SETTINGS].allowed(str(path)):
+        return _error(403, "该文件不在共享的文件夹范围内")
     if not path.is_file():
         return _error(404, "文件不存在")
     return _send_file(path, path.name, mimetypes.guess_type(path.name)[0] or "application/octet-stream",
                       bool(request.query.get("download")))
 
 
-# --- projects: a folder, a default agent or model with its options, and standing instructions ---
+# --- projects: a folder, a default model with its settings, and standing instructions ---
+def _public_project(app: web.Application, project: dict[str, Any]) -> dict[str, Any]:
+    target = project.get("target") or ""
+    if target.startswith("model:"):
+        target = "model:" + _public_target(app, target[len("model:"):])
+    return {**project, "target": target}
+
+
 async def list_projects(request: web.Request) -> web.Response:
-    return web.json_response(request.app[STORE].list_projects())
+    return web.json_response([_public_project(request.app, p) for p in request.app[STORE].list_projects()])
 
 
 async def save_project(request: web.Request) -> web.Response:
@@ -942,18 +723,22 @@ async def save_project(request: web.Request) -> web.Response:
         if folder:
             folder = str(Path(os.path.expanduser(folder)).resolve())
             if not os.path.isdir(folder):
-                return _error(422, f"{folder} 不是文件夹")
+                return _error(422, "所选位置不是文件夹")
             if not settings.allowed(folder):
-                return _error(403, f"{folder} 不在此服务器共享的文件夹范围内（FILES_ROOTS）")
+                return _error(403, "所选文件夹不在可用的工作区范围内")
         fields["folder"] = folder
     if "target" in body:
-        fields["target"] = str(body.get("target") or "")[:200]
+        raw = str(body.get("target") or "")[:200]
+        resolved = _resolve_target(request.app, raw) if raw else ""
+        if raw and resolved is None:
+            return _error(422, "请选择一个模型")
+        fields["target"] = f"model:{resolved}" if resolved else ""
     if "instructions" in body:
         fields["instructions"] = str(body.get("instructions") or "")[:8000]
     if "config" in body:
         fields["config"] = body["config"] if isinstance(body["config"], dict) else {}
     project = store.save_project(project_id, **fields)
-    return web.json_response(project, status=200 if project_id else 201)
+    return web.json_response(_public_project(request.app, project), status=200 if project_id else 201)
 
 
 async def delete_project(request: web.Request) -> web.Response:
@@ -962,7 +747,7 @@ async def delete_project(request: web.Request) -> web.Response:
     return web.Response(status=204)
 
 
-# --- the file manager and Git, inside FILES_ROOTS ---
+# --- workspace files, inside FILES_ROOTS ---
 def _q(request: web.Request, key: str = "path") -> str:
     return request.query.get(key, "")
 
@@ -1029,64 +814,19 @@ async def fs_grep(request: web.Request) -> web.Response:
         bool(request.query.get("case")), _q(request, "include")[:200]))
 
 
-async def git_status(request: web.Request) -> web.Response:
-    return web.json_response(await workspace.status(request.app[SETTINGS], _q(request)))
-
-
-async def git_diff(request: web.Request) -> web.Response:
-    return web.json_response(await workspace.diff(request.app[SETTINGS], _q(request), _q(request, "file")))
-
-
-async def git_log(request: web.Request) -> web.Response:
-    return web.json_response(await workspace.log(request.app[SETTINGS], _q(request)))
-
-
-async def git_branches(request: web.Request) -> web.Response:
-    return web.json_response(await workspace.branches(request.app[SETTINGS], _q(request)))
-
-
-async def git_commit(request: web.Request) -> web.Response:
-    body = await _body(request)
-    files = body.get("files") if isinstance(body.get("files"), list) else None
-    return web.json_response(await workspace.commit(request.app[SETTINGS], str(body.get("path") or ""),
-                                                    str(body.get("message") or ""), [str(f) for f in files or []]))
-
-
-async def git_switch(request: web.Request) -> web.Response:
-    body = await _body(request)
-    return web.json_response(await workspace.switch(request.app[SETTINGS], str(body.get("path") or ""),
-                                                    str(body.get("branch") or ""), bool(body.get("create"))))
-
-
-async def git_sync(request: web.Request) -> web.Response:
-    body = await _body(request)
-    return web.json_response(await workspace.sync(request.app[SETTINGS], str(body.get("path") or ""),
-                                                  str(body.get("action") or "")))
-
-
-async def git_init(request: web.Request) -> web.Response:
-    return web.json_response(await workspace.init(request.app[SETTINGS], str((await _body(request)).get("path") or "")))
-
-
-async def git_clone(request: web.Request) -> web.Response:
-    body = await _body(request)
-    return web.json_response(await workspace.clone(request.app[SETTINGS], str(body.get("url") or "").strip(),
-                                                   str(body.get("into") or "")), status=201)
-
-
 # --- one reply ---
-def _instructions(app: web.Application, chat: dict[str, Any], agent: bool) -> str:
+def _instructions(app: web.Application, chat: dict[str, Any]) -> str:
     settings = app[SETTINGS]
     parts = []
-    if not agent and settings.system_prompt:
+    if settings.system_prompt:
         parts.append(settings.system_prompt)
     project = app[STORE].get_project(chat["project_id"]) if chat.get("project_id") else None
     if project and project["instructions"].strip():
         parts.append(project["instructions"].strip())
-    if not agent and chat["config"].get("instructions"):
+    if chat["config"].get("instructions"):
         parts.append(chat["config"]["instructions"])
     if settings.rich_replies:
-        parts.append(RICH_NOTE.replace("{files}", AGENT_FILES if agent else ""))
+        parts.append(RICH_NOTE)
     return "\n\n".join(parts)
 
 
@@ -1123,121 +863,31 @@ def _is_text(path: Path) -> bool:
         return False
 
 
-def _agent_blocks(app: web.Application, process: AgentProcess, session: Session, chat: dict[str, Any],
-                  message: dict[str, Any]) -> list[dict[str, Any]]:
-    """The ACP prompt: a note on what the page can show (first prompt only), the files, then the text."""
-    caps = process.prompt_capabilities
-    blocks: list[dict[str, Any]] = []
-    if session.fresh and (note := _instructions(app, chat, agent=True)):
-        blocks.append({"type": "text", "text": f"<context from=\"AgentWebUI\">\n{note}\n</context>"})
-    for file in (message.get("meta") or {}).get("files") or []:
-        path = _blob(app, file["id"])
-        if not path.is_file():
-            continue
-        uri = path.resolve().as_uri()
-        if file["mime"].startswith("image/") and caps.get("image"):
-            blocks.append({"type": "image", "mimeType": file["mime"],
-                           "data": base64.b64encode(path.read_bytes()).decode(), "uri": uri})
-        elif caps.get("embeddedContext") and file["size"] <= TEXT_INLINE and _is_text(path):
-            blocks.append({"type": "resource", "resource": {"uri": uri, "mimeType": file["mime"],
-                                                            "text": path.read_text(encoding="utf-8", errors="replace")}})
-        else:
-            blocks.append({"type": "resource_link", "uri": uri, "name": file["name"], "mimeType": file["mime"],
-                           "size": file["size"]})
-    blocks.append({"type": "text", "text": message["content"] or "（见附件）"})
-    return blocks
-
-
-async def _apply_config(process: AgentProcess, session_id: str, session: Session, chat: dict[str, Any],
-                        store: Store, turn: Turn) -> None:
-    """Make the session match the choices stored on the chat (model first: other options depend on it)."""
-    wanted = chat["config"]
-    if not wanted or not session.config:
-        return
-    keys = sorted(wanted, key=lambda k: 0 if k == "model" else 1)
-    changed = dict(wanted)
-    for key in keys:
-        option = session.option(key) or next((o for o in session.config or [] if o.get("category") == key), None)
-        if option is None or option["currentValue"] == wanted[key]:
-            continue
-        try:
-            await process.set_config(session_id, option["id"], wanted[key])
-        except (ValueError, AgentError):
-            current = session.option(option["id"]) or option
-            name = next((c["name"] for c in choices_of(current) if c["value"] == current["currentValue"]),
-                        str(current["currentValue"]))
-            turn.emit("notice", text=f"{wanted[key]} 已不可用，现改用 {name}。")
-            changed.pop(key, None)
-            changed[option["id"]] = current["currentValue"]
-    if changed != wanted:
-        store.update_chat(chat["id"], touch=False, config=changed)
-
-
-def _model_label(session: Session) -> str:
-    """"Opus · High": the current model's name and its effort, for the reply's meta line."""
-    names = []
-    for category in ("model", "thought_level"):
-        option = next((o for o in session.config or [] if o.get("category") == category and o["type"] == "select"),
-                      None)
-        if option:
-            names.append(next((c["name"] for c in choices_of(option) if c["value"] == option["currentValue"]),
-                              option["currentValue"]))
-    return " · ".join(n for n in names if n)
-
-
 async def _run(app: web.Application, chat: dict[str, Any], message: dict[str, Any], turn: Turn) -> None:
     store, meta = _store(app, chat["id"]), {}
     chat = store.get_chat(chat["id"]) or chat  # the model may have changed since the request was read
     try:
-        if chat["kind"] == "model":
-            meta["model"] = chat["target"]
-            history = [{"role": m["role"], "content": _model_content(app, m) if m["role"] == "user" else m["content"]}
-                       for m in store.messages(chat["id"]) if m["content"] or (m.get("meta") or {}).get("files")]
-            if note := _instructions(app, chat, agent=False):
-                history.insert(0, {"role": "system", "content": note})
-            params = {k: chat["config"][k] for k in ("temperature", "max_tokens") if k in chat["config"]}
-            async for kind, value in app[PROVIDERS].stream(chat["target"], history, params):
-                if kind == "usage":
-                    meta["usage"] = value
-                elif kind == "finish":
-                    meta["finish"] = value
-                else:
-                    turn.add_text("text" if kind == "delta" else "thought", value)
-        else:
-            process = app[AGENTS].get(chat["target"])
-            if process is None:
-                raise AgentError(f"智能体 {chat['target']!r} 已不在 .env 中")
-            session_id, session, lost = await process.open(chat["cwd"], chat["session_id"])
-            if session_id != chat["session_id"]:
-                store.update_chat(chat["id"], touch=False, session_id=session_id)
-                chat["session_id"] = session_id
-            if lost:
-                turn.emit("notice", text=f"{process.spec.name} 已重启，不再记得之前的消息。")
-            await _apply_config(process, session_id, session, chat, store, turn)
-            if process.quota is not None:
-                turn.emit("quota", quota=process.quota)
-            if session.modes:
-                turn.emit("modes", modes=session.modes)
-            if session.config is not None:
-                turn.emit("config", config=session.config, modes=session.modes)
-            if session.commands:
-                turn.emit("commands", commands=session.commands)
-            meta["agent"] = process.spec.name
-            if label := _model_label(session):
-                meta["agent_model"] = label
-            result = await process.prompt(session_id, session, turn, _agent_blocks(app, process, session, chat, message))
-            meta["stop_reason"] = result.get("stopReason")
-            if isinstance(result.get("usage"), dict):
-                meta["usage"] = result["usage"]
-            turn.add_outputs()
+        meta["model"] = chat["target"].partition("/")[2]  # the model name only, never its provider
+        history = [{"role": m["role"], "content": _model_content(app, m) if m["role"] == "user" else m["content"]}
+                   for m in store.messages(chat["id"]) if m["content"] or (m.get("meta") or {}).get("files")]
+        if note := _instructions(app, chat):
+            history.insert(0, {"role": "system", "content": note})
+        params = {k: chat["config"][k] for k in ("temperature", "max_tokens") if k in chat["config"]}
+        async for kind, value in app[PROVIDERS].stream(chat["target"], history, params):
+            if kind == "usage":
+                meta["usage"] = value
+            elif kind == "finish":
+                meta["finish"] = value
+            else:
+                turn.add_text("text" if kind == "delta" else "thought", value)
     except asyncio.CancelledError:
         meta["stop_reason"] = "cancelled"
-    except (ProviderError, AgentError) as exc:
+    except ProviderError as exc:
         meta["error"] = str(exc)
         turn.emit("error", message=str(exc))
     except Exception as exc:
         log.exception("reply in chat %s failed", chat["id"])
-        meta["error"] = f"出现意外错误：{type(exc).__name__}"
+        meta["error"] = "回复时出了点问题，请再试一次"
         turn.emit("error", message=meta["error"])
     finally:
         if turn.cancelled:
@@ -1246,27 +896,5 @@ async def _run(app: web.Application, chat: dict[str, Any], message: dict[str, An
         reply = store.add_message(chat["id"], "assistant", turn.text, turn.parts, meta, parent=message["id"])
         app[TURNS].pop(chat["id"], None)
         saved = next((m for m in store.messages(chat["id"]) if m["id"] == reply["id"]), reply)
-        turn.emit("message", message=saved)
+        turn.emit("message", message=_public_message(saved))
         turn.finish()
-        if not chat["id"].startswith("t"):
-            _notify(app, chat, "failed" if meta.get("error") else "finished")
-
-
-def _notify(app: web.Application, chat: dict[str, Any], what: str) -> None:
-    """Tell NOTIFY_WEBHOOK (Slack, Teams, ntfy or any URL) that a reply finished or failed. Never waits."""
-    url = app[SETTINGS].notify_webhook
-    if not url:
-        return
-    title = (_store(app, chat["id"]).get_chat(chat["id"]) or chat)["title"] or "一个对话"
-    said = {"failed": "失败了", "waiting": "正在等你回复"}.get(what, "有新回复")
-    text = f"{app[SETTINGS].brand_name}: “{title}” {said}."
-
-    async def post() -> None:
-        try:
-            async with app[HTTP].post(url, json={"text": text, "event": what, "chat": chat["id"], "title": title},
-                                      timeout=aiohttp.ClientTimeout(total=10)):
-                pass
-        except (aiohttp.ClientError, TimeoutError) as exc:
-            log.warning("NOTIFY_WEBHOOK failed: %s", type(exc).__name__)
-
-    asyncio.create_task(post())

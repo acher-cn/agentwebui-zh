@@ -1,5 +1,5 @@
-// The question card (AgentAsk and AskTypes boards). A model or agent asks with a ```choices block holding JSON;
-// the answer goes back as the person's next message, so it works with any model and any ACP agent.
+// The question card. A model asks with a ```choices block holding JSON; the answer goes back as the
+// person's next message.
 import { html, useState, useEffect, useRef, useMemo, cx } from './lib.js';
 import { Icon } from './icons.js';
 

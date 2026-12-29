@@ -2,9 +2,9 @@
 import { local, store } from './lib.js';
 
 export const THEMES = [
-  { id: 'dark', label: '深色', desc: '默认外观。', cls: '', bg: '#111114', side: '#0c0c0f', bar: 'rgba(255,255,255,.14)', ac: '#6e56cf' },
+  { id: 'system', label: '跟随系统', desc: '默认外观，跟随设备设置。', cls: '', bg: 'linear-gradient(90deg, #ffffff 50%, #111114 50%)', side: '#e4e4e7', bar: 'rgba(120,120,130,.4)', ac: '#6e56cf' },
+  { id: 'dark', label: '深色', desc: '深色界面。', cls: '', bg: '#111114', side: '#0c0c0f', bar: 'rgba(255,255,255,.14)', ac: '#6e56cf' },
   { id: 'light', label: '浅色', desc: '浅色界面，强调色不变。', cls: 'light', bg: '#ffffff', side: '#f4f4f5', bar: 'rgba(0,0,0,.12)', ac: '#6e56cf' },
-  { id: 'system', label: '跟随系统', desc: '跟随设备设置。', cls: '', bg: 'linear-gradient(90deg, #ffffff 50%, #111114 50%)', side: '#e4e4e7', bar: 'rgba(120,120,130,.4)', ac: '#6e56cf' },
   { id: 'graphite', label: '石墨', desc: '中性灰配沉稳蓝。', cls: 'graphite', bg: '#121417', side: '#0d0f11', bar: 'rgba(255,255,255,.14)', ac: '#2563d0' },
   { id: 'terminal', label: '终端', desc: '黑底磷光绿。', cls: 'terminal', bg: '#0a0f0b', side: '#070b08', bar: 'rgba(120,255,170,.2)', ac: '#1a7d40' },
   { id: 'paper', label: '纸张', desc: '暖纸色配青色强调。', cls: 'paper', bg: '#f8f4ec', side: '#efe7d8', bar: 'rgba(60,40,10,.14)', ac: '#0f766e' },
@@ -32,7 +32,7 @@ export const SIZES = [['s', '小', 13], ['m', '默认', 14], ['l', '大', 15.5],
 export const ACCENTS = [['violet', '紫色', '#6e56cf'], ['blue', '蓝色', '#2b62d9'], ['teal', '青色', '#0f766e']];
 
 const DEFAULTS = {
-  theme: 'dark', accent: 'violet', base: 'dark', custom: '#7c3aed', tint: 'neutral', contrast: 'standard',
+  theme: 'system', accent: 'violet', base: 'dark', custom: '#7c3aed', tint: 'neutral', contrast: 'standard',
   font: 'geist', code: 'geistmono', size: 'm', density: 'comfortable',
 };
 
@@ -113,8 +113,7 @@ darkQuery.addEventListener?.('change', () => { const p = store.get().prefs; if (
 export const CHAT_DEFAULTS = {
   enterToSend: true, instructions: '', startPage: 'new', temperature: null, maxTokens: null,
   voiceLang: '', voiceName: '', autoRead: false, rate: 1,
-  notifyFinish: true, notifyFail: true, notifyWaiting: true, inApp: true,
-  hiddenModels: {},
+  notifyFinish: true, notifyFail: true, inApp: true,
 };
 
 export function loadChatPrefs() {
@@ -127,7 +126,7 @@ export function setChatPrefs(patch) {
   store.set({ chatPrefs: next });
 }
 
-// Back to a plain start: every preference on this browser, each agent's remembered model, the default model,
+// Back to a plain start: every preference on this browser, the default model,
 // favorites and the sidebar. Chats and projects on the server are kept.
 export function resetEverything() {
   try {

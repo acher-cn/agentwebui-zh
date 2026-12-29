@@ -1,12 +1,16 @@
-"""Any OpenAI-compatible chat completions API: OpenAI, OpenRouter, Ollama, LM Studio, vLLM, Groq, and others."""
+"""Any OpenAI-compatible chat completions API.
+
+Providers are a server-side concept only: the page never receives a provider's name, address or engine. A model is
+named to the page as "<opaque>/<model>", where the opaque part is a stable hash of the provider id, so two
+providers offering the same model name stay apart without either being identified."""
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import time
 from collections.abc import AsyncIterator
 from typing import Any
-from urllib.parse import urlsplit
 
 import aiohttp
 
@@ -19,6 +23,11 @@ MODELS_TTL = 300
 
 class ProviderError(Exception):
     pass
+
+
+def opaque_id(provider_id: str) -> str:
+    """The provider part of a model id as the page sees it: stable, and naming nobody."""
+    return "p" + hashlib.sha256(provider_id.encode()).hexdigest()[:12]
 
 
 class Providers:
@@ -36,32 +45,24 @@ class Providers:
     def _headers(self, provider: Provider) -> dict[str, str]:
         return {"Authorization": f"Bearer {provider.key}"} if provider.key else {}
 
-    async def models(self) -> list[dict[str, Any]]:
-        """Every model of every provider, as `{id: "<provider>/<model>", ...}`."""
-        out = []
-        for provider in self.providers.values():
-            names, _ = await self._models_of(provider)
-            place = self.locality.get(provider.id)
-            for name in names:
-                local, why = place.model_local(name)
-                out.append({"id": f"{provider.id}/{name}", "provider": provider.id,
-                            "provider_name": provider.name, "model": name, "local": local, "why": why})
-        return out
+    async def catalog(self) -> dict[str, Any]:
+        """Every model, for the page: `{"models": [{"id", "model", "local"}], "error", "checking"}`.
 
-    async def summary(self) -> list[dict[str, Any]]:
-        """Each provider as the settings page shows it: where it is, how many models, and why it failed."""
-        out = []
+        `error` says some provider could not be asked for its models (the page shows a generic note, never which
+        one or where it lives); `checking` says a locality check is still running, so `local` may change.
+        Listed models are still asked about, so a provider that is down is noticed even when .env names its models.
+        """
+        out, error, checking = [], False, False
         for provider in self.providers.values():
-            names, error = await self._fetch(provider)
-            if provider.models:
-                names = list(provider.models)
+            fetched, failed = await self._fetch(provider)
+            names = list(provider.models) if provider.models else fetched
+            error = error or bool(failed)
             place = self.locality.get(provider.id)
-            out.append({"id": provider.id, "name": provider.name, "host": urlsplit(provider.url).netloc,
-                        "url": provider.url, "local": place.local, "endpoint": place.endpoint,
-                        "engine": place.engine, "why": place.why, "checking": place.checking,
-                        "has_key": bool(provider.key), "listed": bool(provider.models), "models": len(names),
-                        "error": error})
-        return out
+            checking = checking or place.checking
+            for name in names:
+                out.append({"id": f"{opaque_id(provider.id)}/{name}", "model": name,
+                            "local": place.model_local(name)[0]})
+        return {"models": out, "error": error, "checking": checking}
 
     async def _models_of(self, provider: Provider) -> tuple[list[str], str]:
         if provider.models:
@@ -78,14 +79,14 @@ class Providers:
             async with self.http.get(f"{provider.url}/models", headers=self._headers(provider),
                                      timeout=aiohttp.ClientTimeout(total=10)) as response:
                 if response.status != 200:
-                    error = f"{provider.name} 的模型列表请求返回了 {response.status}"
+                    error = "模型列表拿不到"
                 else:
                     body = await response.json(content_type=None)
                     names = sorted(str(item["id"]) for item in body.get("data") or [] if item.get("id"))
         except (aiohttp.ClientError, TimeoutError, ValueError) as exc:
-            error = f"无法连接 {provider.name}（{type(exc).__name__}）"
+            error = "连不上模型服务"
         if error:
-            log.warning(error)
+            log.warning("provider %s: %s", provider.id, error)  # the log is the operator's, the page never sees this
         self._models[provider.id] = (time.monotonic(), names, error)
         return names, error
 
@@ -95,7 +96,7 @@ class Providers:
         provider_id, _, model = target.partition("/")
         provider = self.providers.get(provider_id)
         if provider is None or not model:
-            raise ProviderError(f"未知模型 {target!r}")
+            raise ProviderError("这个模型已经不在了，请重新选择")
         body = {"model": model, "messages": history, "stream": True, "stream_options": {"include_usage": True},
                 **(params or {})}
         timeout = aiohttp.ClientTimeout(total=None, sock_connect=15, sock_read=300)
@@ -103,7 +104,9 @@ class Providers:
             async with self.http.post(f"{provider.url}/chat/completions", json=body,
                                       headers=self._headers(provider), timeout=timeout) as response:
                 if response.status != 200:
-                    raise ProviderError(f"{provider.name}: {response.status} {_error_text(await response.text())}")
+                    log.warning("provider %s: %s %s", provider.id, response.status,
+                                _error_text(await response.text()))
+                    raise ProviderError("这个模型暂时用不了，请换一个模型或稍后再试")
                 async for line in response.content:
                     line = line.strip()
                     if not line.startswith(b"data:"):
@@ -116,7 +119,8 @@ class Providers:
                     except ValueError:
                         continue
                     if chunk.get("error"):
-                        raise ProviderError(f"{provider.name}: {_error_text(json.dumps(chunk))}")
+                        log.warning("provider %s: %s", provider.id, _error_text(json.dumps(chunk)))
+                        raise ProviderError("这个模型暂时用不了，请换一个模型或稍后再试")
                     for choice in chunk.get("choices") or []:
                         delta = choice.get("delta") or {}
                         thought = delta.get("reasoning_content") or delta.get("reasoning")
@@ -129,7 +133,7 @@ class Providers:
                     if isinstance(chunk.get("usage"), dict):
                         yield "usage", chunk["usage"]
         except (aiohttp.ClientError, TimeoutError) as exc:
-            raise ProviderError(f"无法连接 {provider.name}（{type(exc).__name__}）") from None
+            raise ProviderError("连不上模型服务，请稍后再试") from None
 
 
 def _error_text(text: str) -> str:

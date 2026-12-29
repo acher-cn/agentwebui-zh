@@ -1,16 +1,14 @@
 from __future__ import annotations
 
+import asyncio
 import json
-import sys
 from pathlib import Path
 
 import pytest
 from aiohttp import web
 
-from agentwebui.config import Agent, Provider, Settings
+from agentwebui.config import Provider, Settings
 from agentwebui.server import create_app
-
-FAKE_AGENT = str(Path(__file__).with_name("fake_agent.py"))
 
 
 @pytest.fixture
@@ -26,6 +24,13 @@ async def fake_openai(aiohttp_server):
         seen.append(body)
         if body["model"] == "broken":
             return web.json_response({"error": {"message": "no such model"}}, status=404)
+        if body["model"] == "slow":  # one chunk, then it hangs until cancelled
+            response = web.StreamResponse(headers={"Content-Type": "text/event-stream"})
+            await response.prepare(request)
+            chunk = {"choices": [{"delta": {"content": "Working"}}]}
+            await response.write(f"data: {json.dumps(chunk)}\n\n".encode())
+            await asyncio.sleep(60)
+            return response
         response = web.StreamResponse(headers={"Content-Type": "text/event-stream"})
         await response.prepare(request)
         for chunk in ({"choices": [{"delta": {"reasoning_content": "Hmm."}}]},
@@ -45,8 +50,7 @@ async def fake_openai(aiohttp_server):
 
 def make_settings(tmp_path: Path, fake_openai=None, mode: str = "full", password: str = "", **extra) -> Settings:
     providers = (Provider("local", "Local", str(fake_openai.make_url("/v1")).rstrip("/")),) if fake_openai else ()
-    agents = (Agent("fake", "Fake agent", (sys.executable, FAKE_AGENT), str(tmp_path)),)
-    return Settings(data_dir=tmp_path / "data", password=password, providers=providers, agents=agents,
+    return Settings(data_dir=tmp_path / "data", password=password, providers=providers,
                     workspace=str(tmp_path), **{"rich_replies": False, **extra})
 
 

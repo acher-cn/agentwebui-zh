@@ -42,23 +42,15 @@ export async function loadProjects() {
 
 export function targets(config = store.get().config) {
   if (!config) return [];
-  const hidden = store.get().chatPrefs?.hiddenModels || {};
-  return [
-    ...config.agents.map((a) => ({ value: `agent:${a.id}`, kind: 'agent', name: a.name, agent: a })),
-    ...config.models.filter((m) => !hidden[`model:${m.id}`]).map((m) => ({ value: `model:${m.id}`, kind: 'model', name: m.model, model: m })),
-  ];
+  return config.models.map((m) => ({ value: `model:${m.id}`, kind: 'model', name: m.model, model: m }));
 }
 
 export function describeTarget(value, config = store.get().config) {
   if (!value || !config) return null;
-  const [kind, rest] = [value.slice(0, value.indexOf(':')), value.slice(value.indexOf(':') + 1)];
-  if (kind === 'agent') {
-    const agent = config.agents.find((a) => a.id === rest);
-    return { kind, value, name: agent ? agent.name : rest, agent, missing: !agent };
-  }
+  const rest = value.slice(value.indexOf(':') + 1);
   const model = config.models.find((m) => m.id === rest);
   const name = model ? model.model : rest.slice(rest.indexOf('/') + 1);
-  return { kind, value, name, model, provider: model?.provider_name, missing: !model };
+  return { kind: 'model', value, name, model, missing: !model };
 }
 
 export const chatTarget = (chat) => (chat && chat.kind ? `${chat.kind}:${chat.target}` : null);
@@ -67,7 +59,7 @@ export function defaultTarget() {
   const all = targets();
   const saved = local.get('defaultTarget', null);
   if (saved && all.some((t) => t.value === saved)) return saved;
-  return (all.find((t) => t.kind === 'model') || all[0])?.value || null;
+  return all[0]?.value || null;
 }
 
 // --- routing ---
@@ -129,13 +121,6 @@ function setLive(id, patch) {
   store.set((s) => ({ live: { ...s.live, [id]: { ...(s.live[id] || { parts: [] }), ...patch } } }));
 }
 
-function rememberQuota(agentId, quota, stale = false) {
-  const config = store.get().config;
-  if (!agentId || !config?.agents?.some((agent) => agent.id === agentId)) return;
-  store.set({ config: { ...config, agents: config.agents.map((agent) => (
-    agent.id === agentId ? { ...agent, quota, quotaStale: stale } : agent)) } });
-}
-
 function upsert(parts, part) {
   const i = parts.findIndex((p) => p.type === part.type && p.id === part.id);
   if (i < 0) return [...parts, part];
@@ -154,24 +139,8 @@ function fold(live, event) {
       if (last && last.type === kind) return { ...live, parts: [...parts.slice(0, -1), { ...last, text: last.text + event.text }] };
       return { ...live, parts: [...parts, { type: kind, text: event.text, started: Date.now() }] };
     }
-    case 'plan': case 'tool': case 'part':
-      return { ...live, parts: upsert(parts, event.part) };
-    case 'permission':
-      return { ...live, parts: upsert(parts, event.part), waiting: true };
-    case 'permission_answered': {
-      const next = upsert(parts, event.part);
-      return { ...live, parts: next, waiting: next.some((p) => p.type === 'permission' && p.state === 'waiting') };
-    }
     case 'notice':
       return { ...live, parts: [...parts, { type: 'notice', text: event.text }] };
-    case 'modes':
-      return { ...live, modes: event.modes };
-    case 'config':
-      return { ...live, config: event.config, modes: event.modes || live.modes };
-    case 'commands':
-      return { ...live, commands: event.commands };
-    case 'quota':
-      return { ...live, quota: event.quota, quotaStale: false };
     case 'error':
       return { ...live, error: event.message };
     default:
@@ -179,22 +148,9 @@ function fold(live, event) {
   }
 }
 
-// What the agent reported during the turn becomes part of the chat's agent state when the turn ends.
-function agentState(chat, live) {
-  if (chat.kind !== 'agent') return chat.agent;
-  const next = { ...(chat.agent || {}), connected: true };
-  if (live.modes) next.modes = live.modes;
-  if (live.config) next.config = live.config;
-  if (live.commands) next.commands = live.commands;
-  if (live.quota !== undefined) { next.quota = live.quota; next.quotaStale = false; }
-  return next;
-}
-
 async function follow(id, response) {
   let queue = [];
   let scheduled = false;
-  const known = store.get().chat?.id === id ? store.get().chat : store.get().chats.find((chat) => chat.id === id);
-  const quotaAgentId = known?.kind === 'agent' ? known.target : null;
   const flush = () => {
     scheduled = false;
     const events = queue;
@@ -208,13 +164,12 @@ async function follow(id, response) {
         }
       } else if (event.type === 'message') {
         const chat = store.get().chat;
-        if (chat?.id === id) store.set({ chat: { ...chat, messages: [...chat.messages, event.message], agent: agentState(chat, live) } });
+        if (chat?.id === id) store.set({ chat: { ...chat, messages: [...chat.messages, event.message] } });
         live = { ...live, parts: [], error: null, done: true, lastReply: event.message };
       } else if (event.type === 'end') {
-        live = { ...live, running: false, waiting: false, following: false };
+        live = { ...live, running: false, following: false };
       } else {
         live = fold(live, event);
-        if (event.type === 'quota' && quotaAgentId) rememberQuota(quotaAgentId, event.quota);
       }
     }
     setLive(id, live);
@@ -222,7 +177,6 @@ async function follow(id, response) {
       loadChats();
       notifyDone(id, live);
     }
-    if (events.some((e) => e.type === 'permission')) notifyWaiting(id);
   };
   try {
     await readEvents(response, (event) => {
@@ -240,21 +194,20 @@ async function follow(id, response) {
   }
 }
 
-// Send a message. A new chat is created first from the home screen's choices (target, folder, the agent's
-// model and options, project, temporary). `edit` sends a new version of an earlier message.
-export async function send(text, { target, cwd, files = [], config, project, temporary, edit } = {}) {
+// Send a message. A new chat is created first from the home screen's choices (model, project, temporary).
+// `edit` sends a new version of an earlier message.
+export async function send(text, { target, files = [], project, temporary, edit } = {}) {
   const state = store.get();
   let chat = state.chat;
   try {
     if (!chat || state.route.name !== 'chat') {
       const prefs = state.chatPrefs || {};
-      const isModel = target?.startsWith('model:');
-      const modelConfig = isModel ? {
+      const modelConfig = {
         ...(prefs.instructions ? { instructions: prefs.instructions } : {}),
         ...(prefs.temperature != null ? { temperature: prefs.temperature } : {}),
         ...(prefs.maxTokens ? { max_tokens: prefs.maxTokens } : {}),
-      } : config;
-      chat = await api('/api/chats', { method: 'POST', body: { target, cwd, config: modelConfig, project_id: project || undefined, temporary: !!temporary } });
+      };
+      chat = await api('/api/chats', { method: 'POST', body: { target, config: modelConfig, project_id: project || undefined, temporary: !!temporary } });
       const title = (text || files[0]?.name || '').split('\n')[0].slice(0, 60);
       chat = { ...chat, title };
       store.set({ chat: { ...chat, messages: [], running: true }, draftTarget: null, draftTemporary: false });
@@ -317,86 +270,6 @@ export async function stop(chatId) {
   catch (e) { toast(e.message); }
 }
 
-export async function answer(chatId, questionId, option) {
-  try { await api(`/api/chats/${chatId}/permissions/${questionId}`, { method: 'POST', body: { option } }); }
-  catch (e) { toast(e.status === 404 ? '这个问题已被回答或已过期。' : e.message); }
-}
-
-export async function setMode(chatId, mode) {
-  try {
-    const { modes } = await api(`/api/chats/${chatId}/mode`, { method: 'POST', body: { mode } });
-    const chat = store.get().chat;
-    if (chat?.id === chatId) store.set({ chat: { ...chat, agent: { ...(chat.agent || {}), modes } } });
-    setLive(chatId, { modes });
-  } catch (e) { toast(e.message); }
-}
-
-// --- the agent's model, effort and toggles ---
-export const optionChoices = (option) => (option.options || []).flatMap((o) => (o.options ? o.options : [o]));
-export const choiceName = (option) => optionChoices(option).find((c) => c.value === option.currentValue)?.name || String(option.currentValue);
-
-export async function setConfig(chatId, option, value) {
-  const chat = store.get().chat;
-  if (!chat || chat.id !== chatId) return;
-  const before = chat.agent;
-  const optimistic = (before?.config || []).map((o) => (o.id === option.id ? { ...o, currentValue: value } : o));
-  store.set({ chat: { ...chat, agent: { ...(before || {}), config: optimistic } } });
-  setLive(chatId, { config: undefined });
-  try {
-    const { config } = await api(`/api/chats/${chatId}/config`, { method: 'POST', body: { id: option.id, value } });
-    const current = store.get().chat;
-    if (current?.id !== chatId) return;
-    const mode = config.find((o) => o.category === 'mode' && o.type === 'select');
-    const agent = { ...(current.agent || {}), config };
-    if (mode && agent.modes) agent.modes = { ...agent.modes, current: mode.currentValue };
-    const note = option.type === 'boolean' ? `${option.name} ${value ? '已开启' : '已关闭'}` : `已切换到 ${choiceName({ ...option, currentValue: value })}`;
-    const marker = { id: `note-${Date.now()}`, role: 'note', content: note };
-    store.set({ chat: { ...current, agent, messages: [...current.messages, marker] } });
-    if (option.category === 'model' || option.id === 'model') local.set(`agentConfig:${chat.target}`, { ...local.get(`agentConfig:${chat.target}`, {}), [option.id]: value });
-  } catch (e) {
-    const current = store.get().chat;
-    if (current?.id === chatId) store.set({ chat: { ...current, agent: before } });
-    toast(e.message);
-  }
-}
-
-// The options an agent offers, before any chat with it exists (the server starts it once and remembers).
-export async function loadAgentOptions(agentId, refresh = false) {
-  const { options, quota, quotaStale } = await api(`/api/agents/${agentId}/options${refresh ? '?refresh=1' : ''}`);
-  const config = store.get().config;
-  store.set({ config: { ...config, agents: config.agents.map((a) => (
-    a.id === agentId ? { ...a, options, quota, quotaStale: !!quotaStale } : a)) } });
-  return options;
-}
-
-export async function switchAgentProvider(agentId, providerId) {
-  const result = await api(`/api/agents/${agentId}/provider`, { method: 'POST', body: { provider: providerId } });
-  local.set(`agentConfig:${agentId}`, null);
-  await loadConfig();
-  try { await loadAgentOptions(agentId, true); } catch { /* the model menu retries when opened */ }
-  const { chat } = store.get();
-  if (chat?.kind === 'agent' && chat.target === agentId) {
-    const cwd = chat.cwd;
-    if (cwd) store.set({ draftCwd: cwd });
-    newChat(`agent:${agentId}`, { temporary: !!chat.temporary, project: chat.project_id || null });
-    toast('服务商已切换，新对话已准备好。');
-  } else {
-    const name = result?.provider?.providers?.find((p) => p.id === providerId)?.name || providerId;
-    toast(`服务商已切换到 ${name}。`);
-  }
-  return result;
-}
-
-export async function refreshAgentQuota(agentId) {
-  try {
-    const { quota, quotaStale } = await api(`/api/agents/${agentId}/quota?refresh=1`);
-    rememberQuota(agentId, quota, !!quotaStale);
-  } catch {
-    const known = store.get().config?.agents?.find((agent) => agent.id === agentId)?.quota;
-    if (known) rememberQuota(agentId, known, true);
-  }
-}
-
 export async function switchModel(chatId, target) {
   try {
     const updated = await api(`/api/chats/${chatId}`, { method: 'PATCH', body: { target } });
@@ -427,7 +300,7 @@ export async function cloneChat(id) {
     const copy = await api(`/api/chats/${id}/clone`, { method: 'POST' });
     await loadChats();
     navigate(`#/c/${copy.id}`);
-    toast('已复制。发送时副本会开启新的智能体会话。');
+    toast('已复制。');
   } catch (e) { toast(e.message); }
 }
 
@@ -447,7 +320,7 @@ export async function exportChat(id, format) {
     const chat = store.get().chat?.id === id ? store.get().chat : await api(`/api/chats/${id}`);
     const name = (chat.title || '对话').replace(/[^\w\- \u4e00-\u9fff]+/g, '').trim().slice(0, 60) || '对话';
     if (format === 'json') {
-      saveFile(`${name}.json`, JSON.stringify({ title: chat.title, kind: chat.kind, target: chat.target, cwd: chat.cwd, created_at: chat.created_at,
+      saveFile(`${name}.json`, JSON.stringify({ title: chat.title, kind: chat.kind, target: chat.target, created_at: chat.created_at,
         messages: chat.messages.filter((m) => m.role !== 'note').map(({ role, content, parts, meta, created_at }) => ({ role, content, parts, meta, created_at })) }, null, 2), 'application/json');
       return;
     }
@@ -455,7 +328,7 @@ export async function exportChat(id, format) {
     const lines = [`# ${chat.title || '对话'}`, '', `_${who} · ${new Date(chat.created_at * 1000).toLocaleString('zh-CN')}_`, ''];
     for (const m of chat.messages) {
       if (m.role === 'note') continue;
-      lines.push(m.role === 'user' ? '## 你' : `## ${m.meta?.agent || who}`, '');
+      lines.push(m.role === 'user' ? '## 你' : `## ${who}`, '');
       for (const f of m.meta?.files || []) lines.push(`- 附件：${f.name}`);
       lines.push(m.content || '', '');
     }
@@ -494,7 +367,7 @@ export function toggleInspector(tab) {
   store.set((s) => ({ inspector: s.inspector === tab ? null : tab }));
 }
 
-// --- telling you when a reply needs you, finishes or fails while you look elsewhere ---
+// --- telling you when a reply finishes or fails while you look elsewhere ---
 function notify(title, body, id) {
   if (!document.hidden || !('Notification' in window) || Notification.permission !== 'granted') return;
   try {
@@ -504,12 +377,6 @@ function notify(title, body, id) {
 }
 function chatTitle(id) { return store.get().chats.find((c) => c.id === id)?.title || '一个对话'; }
 function elsewhere(id) { return document.hidden || store.get().chat?.id !== id; }
-function notifyWaiting(id) {
-  const prefs = store.get().chatPrefs || {};
-  if (!prefs.notifyWaiting) return;
-  notify('正在等你', `${chatTitle(id)} 需要你的回答。`, id);
-  if (prefs.inApp && !document.hidden && store.get().chat?.id !== id) toast(`${chatTitle(id)} 正在等你。`, { action: '打开', onAction: () => navigate(`#/c/${id}`) });
-}
 function notifyDone(id, live) {
   const prefs = store.get().chatPrefs || {};
   const failed = !!live.error;

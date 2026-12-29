@@ -27,14 +27,13 @@ export function Sidebar({ drawer = false }) {
     group.chats.push(chat);
   }
   const current = route.name === 'chat' ? route.id : null;
-  const agents = config?.agents || [];
   const brand = config?.brand || {};
   const toggleProject = (id) => { const next = { ...open, [id]: !open[id] }; setOpen(next); local.set('openProjects', next); };
   const row = (chat) => html`<${ChatRow} key=${chat.id} chat=${chat} on=${chat.id === current} live=${live[chat.id]} go=${() => go(`#/c/${chat.id}`)} />`;
   return html`<aside class=${cx('side', drawer && 'drawer')} aria-label=${drawer ? '菜单' : '侧边栏'}>
     <div class="side-head">
       <${BrandLogo} size=${22} />
-      <span class="brand">${brand.name || 'AgentWebUI'}</span>
+      <span class="brand">${brand.name || 'AI 对话'}</span>
       ${drawer
         ? html`<button class="ib" aria-label="关闭菜单" onClick=${close}><${Icon} name="close" /></button>`
         : html`<button class="ib" aria-label="收起侧边栏" title=${`收起侧边栏  ${mod}\\`} onClick=${toggleSidebar}><${Icon} name="panel" /></button>`}
@@ -46,14 +45,10 @@ export function Sidebar({ drawer = false }) {
     </div>
     <div class="side-group" style="margin-top: 10px">
       ${config?.roots?.length > 0 && html`<button class=${cx('nav', route.name === 'files' && 'on')} onClick=${() => go('#/files')}><${Icon} name="folder" /><span class="t">文件</span></button>`}
-      <button class="nav" onClick=${() => { close(); openPicker({ tab: 'agents' }); }}><${Icon} name="agent" /><span class="t">智能体</span>${agents.length > 0 && html`<span class="count">${agents.length}</span>`}</button>
+      <button class="nav" onClick=${() => { close(); openPicker(); }}><${Icon} name="model" /><span class="t">模型</span></button>
       <button class="nav" onClick=${() => { close(); store.set({ overlay: { type: 'project' } }); }}><${Icon} name="layers" /><span class="t">新建项目</span></button>
     </div>
     <div class="side-list">
-      ${drawer && agents.length > 0 && html`<div class="lbl">智能体</div>
-        ${agents.map((a) => html`<button class="nav" key=${a.id} onClick=${() => { close(); newChat(`agent:${a.id}`); }}>
-          <span class="dot" style=${`animation: none; background: ${a.running ? 'var(--ok)' : 'var(--tx-3)'}`}></span>
-          <span class="t">${a.name}</span><span class="count">${a.running ? '运行中' : '空闲'}</span></button>`)}`}
       ${showArchived ? html`
         <div class="lbl" style="display: flex; align-items: center"><span style="flex: 1">已归档</span>
           <button class="btn btn-g btn-sm" style="height: 22px; padding: 0 6px" onClick=${() => setShowArchived(false)}>完成</button></div>
@@ -98,7 +93,6 @@ function ChatRow({ chat, on, live, go }) {
   const input = useRef(null);
   useEffect(() => { if (renaming) { input.current?.focus(); input.current?.select(); } }, [renaming]);
   const running = chat.running || live?.running;
-  const waiting = chat.waiting || live?.waiting;
   const finish = async (save) => {
     const title = input.current?.value.trim();
     setRenaming(false);
@@ -115,11 +109,9 @@ function ChatRow({ chat, on, live, go }) {
   return html`<div class=${cx('row-wrap', menu.open && 'menu-open')}>
     <a class=${cx('nav', on && 'on')} href=${`#/c/${chat.id}`} aria-current=${on ? 'page' : undefined}
       onClick=${(e) => { e.preventDefault(); go(); }} title=${chat.title || '新对话'}>
-      <span class="row-mark"><${Logo} name=${targetLogo(`${chat.kind}:${chat.target}`, store.get().config)} size=${14} icon=${chat.kind === 'agent' ? 'agent' : 'chat'} /></span>
+      <span class="row-mark"><${Logo} name=${targetLogo(`model:${chat.target}`, store.get().config)} size=${14} icon="chat" /></span>
       <span class="t">${chat.title || '新对话'}</span>
-      ${waiting
-        ? html`<span class="dot" title="等你回复" style="background: var(--warn)"></span>`
-        : running && html`<span class="dot" title="正在回复" style="background: var(--ac-tx)"></span>`}
+      ${running && html`<span class="dot" title="正在回复" style="background: var(--ac-tx)"></span>`}
     </a>
     <button class="row-more" ref=${menu.ref} aria-label=${`${chat.title || '新对话'} 的操作`} aria-haspopup="menu"
       aria-expanded=${menu.open} onClick=${menu.toggle}><${Icon} name="more" size=${14} /></button>
@@ -159,7 +151,6 @@ function Account() {
     ${menu.open && html`<${Menu} anchor=${menu.ref} onClose=${menu.close} label="账户" width=${240} up=${true}>
       <${MenuItem} icon="settings" onClick=${() => to('#/settings/chat')}>设置<//>
       <${MenuItem} icon="palette" onClick=${() => to('#/settings/appearance')}>外观<//>
-      <${MenuItem} icon="plug" onClick=${() => to('#/settings/providers')}>服务商与智能体<//>
       ${config?.roots?.length > 0 && html`<${MenuItem} icon="folder" onClick=${() => to('#/files')}>文件<//>`}
       <${MenuItem} icon="key" keys="?" onClick=${() => store.set({ overlay: { type: 'shortcuts' } })}>键盘快捷键<//>
       ${passwordRequired && html`<${MenuSep} /><${MenuItem} icon="signout" onClick=${signOut}>退出登录<//>`}
@@ -170,12 +161,12 @@ function Account() {
 export function Rail() {
   const { route, config } = useStore((s) => ({ route: s.route, config: s.config }));
   return html`<nav class="rail" aria-label="侧边栏（已收起）">
-    <${BrandLogo} size=${22} alt=${config?.brand?.name || 'AgentWebUI'} style="margin: 9px 0 10px" />
+    <${BrandLogo} size=${22} alt=${config?.brand?.name || 'AI 对话'} style="margin: 9px 0 10px" />
     <button class="ib" aria-label="展开侧边栏" title=${`展开侧边栏  ${mod}\\`} onClick=${toggleSidebar}><${Icon} name="panel" /></button>
     <button class=${cx('ib', route.name === 'home' && 'on')} aria-label="新对话" title=${`新对话  ${mod}N`} onClick=${() => newChat()}><${Icon} name="new-chat" /></button>
     <button class="ib" aria-label="搜索" title=${`搜索  ${mod}K`} onClick=${openPalette}><${Icon} name="search" /></button>
     ${config?.roots?.length > 0 && html`<button class=${cx('ib', route.name === 'files' && 'on')} aria-label="文件" title="文件" onClick=${() => navigate('#/files')}><${Icon} name="folder" /></button>`}
-    <button class="ib" aria-label="智能体" title="智能体" onClick=${() => openPicker({ tab: 'agents' })}><${Icon} name="agent" /></button>
+    <button class="ib" aria-label="模型" title="模型" onClick=${() => openPicker()}><${Icon} name="model" /></button>
     <span style="flex: 1"></span>
     <button class="ib" aria-label="设置" title="设置" onClick=${() => navigate('#/settings/chat')}><${Icon} name="settings" /></button>
   </nav>`;

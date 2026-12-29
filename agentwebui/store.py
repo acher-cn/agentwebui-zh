@@ -1,4 +1,4 @@
-"""Chats, messages, attached files, projects and cached agent options in one SQLite file. Calls are short and local,
+"""Chats, messages, attached files and projects in one SQLite file. Calls are short and local,
 so they run on the event loop.
 
 Messages form a tree: each one records the message it follows (`parent`), and a chat points at the last message of
@@ -16,10 +16,8 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS chats (
     id TEXT PRIMARY KEY,
     title TEXT NOT NULL DEFAULT '',
-    kind TEXT NOT NULL CHECK (kind IN ('model', 'agent')),
+    kind TEXT NOT NULL DEFAULT 'model' CHECK (kind = 'model'),
     target TEXT NOT NULL,
-    cwd TEXT NOT NULL DEFAULT '',
-    session_id TEXT NOT NULL DEFAULT '',
     created_at REAL NOT NULL,
     updated_at REAL NOT NULL
 );
@@ -51,16 +49,6 @@ CREATE TABLE IF NOT EXISTS projects (
     created_at REAL NOT NULL,
     updated_at REAL NOT NULL
 );
-CREATE TABLE IF NOT EXISTS agent_options (
-    agent_id TEXT PRIMARY KEY,
-    options TEXT NOT NULL,
-    updated_at REAL NOT NULL
-);
-CREATE TABLE IF NOT EXISTS agent_quota (
-    agent_id TEXT PRIMARY KEY,
-    quota TEXT NOT NULL,
-    updated_at REAL NOT NULL
-);
 CREATE INDEX IF NOT EXISTS messages_chat ON messages (chat_id, id);
 CREATE INDEX IF NOT EXISTS chats_updated ON chats (updated_at DESC);
 CREATE INDEX IF NOT EXISTS files_chat ON files (chat_id);
@@ -73,7 +61,7 @@ COLUMNS = {
               ("leaf", "INTEGER NOT NULL DEFAULT 0")],
     "messages": [("parent", "INTEGER NOT NULL DEFAULT 0")],
 }
-CHAT_FIELDS = ("title", "session_id", "target", "config", "pinned", "archived", "project_id", "leaf")
+CHAT_FIELDS = ("title", "target", "config", "pinned", "archived", "project_id", "leaf")
 
 
 class Store:
@@ -106,20 +94,22 @@ class Store:
 
     # --- chats ---
     def list_chats(self) -> list[dict[str, Any]]:
-        rows = self.db.execute("SELECT * FROM chats ORDER BY pinned DESC, updated_at DESC").fetchall()
+        # Chats from before agents were removed stay in the database but are never listed or continued.
+        rows = self.db.execute("SELECT * FROM chats WHERE kind = 'model' "
+                               "ORDER BY pinned DESC, updated_at DESC").fetchall()
         return [_chat(row) for row in rows]
 
     def get_chat(self, chat_id: str) -> dict[str, Any] | None:
         row = self.db.execute("SELECT * FROM chats WHERE id = ?", (chat_id,)).fetchone()
         return _chat(row) if row else None
 
-    def create_chat(self, kind: str, target: str, cwd: str = "", title: str = "", config: dict | None = None,
+    def create_chat(self, target: str, title: str = "", config: dict | None = None,
                     project_id: str = "", prefix: str = "") -> dict[str, Any]:
         now = time.time()
         chat_id = prefix + secrets.token_hex(8)
-        self.db.execute("INSERT INTO chats (id, title, kind, target, cwd, config, project_id, created_at, updated_at) "
-                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                        (chat_id, title, kind, target, cwd, json.dumps(config or {}), project_id, now, now))
+        self.db.execute("INSERT INTO chats (id, title, kind, target, config, project_id, created_at, updated_at) "
+                        "VALUES (?, ?, 'model', ?, ?, ?, ?, ?)",
+                        (chat_id, title, target, json.dumps(config or {}), project_id, now, now))
         return self.get_chat(chat_id)  # type: ignore[return-value]
 
     def update_chat(self, chat_id: str, touch: bool = True, **fields: Any) -> None:
@@ -147,8 +137,8 @@ class Store:
         like = "%" + needle.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
         rows = self.db.execute(
             "SELECT c.*, (SELECT content FROM messages m WHERE m.chat_id = c.id AND m.content LIKE ? ESCAPE '\\' "
-            "ORDER BY m.id LIMIT 1) AS hit FROM chats c WHERE c.title LIKE ? ESCAPE '\\' OR EXISTS (SELECT 1 FROM "
-            "messages m WHERE m.chat_id = c.id AND m.content LIKE ? ESCAPE '\\') ORDER BY c.updated_at DESC LIMIT ?",
+            "ORDER BY m.id LIMIT 1) AS hit FROM chats c WHERE c.kind = 'model' AND (c.title LIKE ? ESCAPE '\\' OR EXISTS (SELECT 1 FROM "
+            "messages m WHERE m.chat_id = c.id AND m.content LIKE ? ESCAPE '\\')) ORDER BY c.updated_at DESC LIMIT ?",
             (like, like, like, limit)).fetchall()
         out = []
         for row in rows:
@@ -163,11 +153,11 @@ class Store:
         return out
 
     def clone_chat(self, chat_id: str, title: str, upto: int | None = None) -> dict[str, Any] | None:
-        """A copy of the thread on screen (up to and including `upto`), as a new chat with no agent session."""
+        """A copy of the thread on screen (up to and including `upto`), as a new chat."""
         chat = self.get_chat(chat_id)
-        if chat is None:
+        if chat is None or chat["kind"] != "model":
             return None
-        copy = self.create_chat(chat["kind"], chat["target"], chat["cwd"], title, chat["config"], chat["project_id"])
+        copy = self.create_chat(chat["target"], title, chat["config"], chat["project_id"])
         for message in self.messages(chat_id):
             self.add_message(copy["id"], message["role"], message["content"], message["parts"], message["meta"])
             if message["id"] == upto:
@@ -231,7 +221,7 @@ class Store:
         self.db.execute("UPDATE chats SET leaf = ? WHERE id = ?", (leaf, chat_id))
         return True
 
-    # --- files people attach and agents produce ---
+    # --- files people attach ---
     def add_file(self, chat_id: str, name: str, mime: str, size: int, origin: str = "upload") -> dict[str, Any]:
         file_id = secrets.token_hex(12)
         self.db.execute("INSERT INTO files (id, chat_id, name, mime, size, origin, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -272,28 +262,6 @@ class Store:
         self.db.execute("UPDATE chats SET project_id = '' WHERE project_id = ?", (project_id,))
         return self.db.execute("DELETE FROM projects WHERE id = ?", (project_id,)).rowcount > 0
 
-    # --- what each agent offers (model, effort, …), so the home screen can show it before a session exists ---
-    def agent_options(self, agent_id: str) -> list[dict[str, Any]] | None:
-        row = self.db.execute("SELECT options FROM agent_options WHERE agent_id = ?", (agent_id,)).fetchone()
-        return json.loads(row["options"]) if row else None
-
-    def set_agent_options(self, agent_id: str, options: list[dict[str, Any]]) -> None:
-        self.db.execute("INSERT INTO agent_options (agent_id, options, updated_at) VALUES (?, ?, ?) ON CONFLICT"
-                        "(agent_id) DO UPDATE SET options = excluded.options, updated_at = excluded.updated_at",
-                        (agent_id, json.dumps(options), time.time()))
-
-    def clear_agent_options(self, agent_id: str) -> None:
-        self.db.execute("DELETE FROM agent_options WHERE agent_id = ?", (agent_id,))
-
-    def agent_quota(self, agent_id: str) -> dict[str, Any] | None:
-        row = self.db.execute("SELECT quota FROM agent_quota WHERE agent_id = ?", (agent_id,)).fetchone()
-        return json.loads(row["quota"]) if row else None
-
-    def set_agent_quota(self, agent_id: str, quota: dict[str, Any]) -> None:
-        self.db.execute("INSERT INTO agent_quota (agent_id, quota, updated_at) VALUES (?, ?, ?) ON CONFLICT"
-                        "(agent_id) DO UPDATE SET quota = excluded.quota, updated_at = excluded.updated_at",
-                        (agent_id, json.dumps(quota), time.time()))
-
     def backup(self, target: Path) -> None:
         """A consistent copy of the database, safe while the server runs."""
         destination = sqlite3.connect(str(target))
@@ -304,6 +272,8 @@ class Store:
 
 def _chat(row: sqlite3.Row) -> dict[str, Any]:
     chat = dict(row)
+    chat.pop("cwd", None)  # columns an older database may still have; nothing uses them now
+    chat.pop("session_id", None)
     if "config" in chat:
         chat["config"] = json.loads(chat["config"] or "{}")
     for key in ("pinned", "archived"):
@@ -322,4 +292,6 @@ def _message(row: sqlite3.Row) -> dict[str, Any]:
 def _project(row: sqlite3.Row) -> dict[str, Any]:
     project = dict(row)
     project["config"] = json.loads(project["config"] or "{}")
+    if not str(project.get("target") or "").startswith("model:"):
+        project["target"] = ""  # a default left over from before agents were removed
     return project

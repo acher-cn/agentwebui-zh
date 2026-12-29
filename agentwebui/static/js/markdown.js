@@ -3,17 +3,10 @@
 
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-// Set while a reply is parsed: turns a path in the agent's folder into a URL the server serves (sandboxed).
-let resolveLocal = null;
-
 function safeUrl(url, image = false) {
   const u = url.trim().replace(/^<|>$/g, '');
   if (/^(https?:|mailto:)/i.test(u)) return esc(u);
   if (image && /^data:image\/(png|jpe?g|gif|webp|avif);base64,[a-z0-9+/=]+$/i.test(u)) return esc(u);
-  if (resolveLocal && (/^file:\/\//i.test(u) || !/^[a-z][a-z0-9+.-]*:/i.test(u)) && !u.startsWith('#')) {
-    const local = resolveLocal(decodeURI(u.replace(/^file:\/\//i, '')));
-    return local ? esc(local) : null;
-  }
   return null;
 }
 
@@ -80,10 +73,8 @@ function list(lines) {
 }
 
 // -> [{ type: 'html', html } | { type: 'code', lang, info, code, open }]. `resolve` maps a local path to a URL.
-export function parse(source, resolve = null) {
-  const before = resolveLocal;
-  resolveLocal = resolve;
-  try { return parseBlocks(source); } finally { resolveLocal = before; }
+export function parse(source) {
+  return parseBlocks(source);
 }
 
 function parseBlocks(source) {

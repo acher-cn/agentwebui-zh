@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Install AgentWebUI on a fresh Ubuntu (22.04+) or Debian (12+) server: a dedicated user, a Python venv, a
-# systemd service, Claude Code and Codex over ACP, Caddy for HTTPS, and a daily backup. Run it again to update.
+# systemd service, Caddy for HTTPS, and a daily backup. Run it again to update.
 #
 #   sudo DOMAIN=chat.example.com ./deploy/install.sh            # from a checkout
 #   curl -fsSL https://raw.githubusercontent.com/HackersHostel/AgentWebUI/main/deploy/install.sh \
@@ -8,12 +8,10 @@
 #
 # DOMAIN    the name that points at this server; Caddy gets its certificate. Empty: no Caddy, and the app answers
 #           only on 127.0.0.1 (reach it with an SSH tunnel or Tailscale).
-# AGENTS    which agents to install: "claude,codex" (default), "claude", "codex" or "" for none.
-# APP_USER  the Unix user the app and its agents run as (default agentwebui).
+# APP_USER  the Unix user the app runs as (default agentwebui).
 set -euo pipefail
 
 DOMAIN=${DOMAIN:-}
-AGENTS=${AGENTS-claude,codex}
 APP_USER=${APP_USER:-agentwebui}
 PORT=${PORT:-3000}
 REPO=${REPO:-https://github.com/HackersHostel/AgentWebUI.git}
@@ -32,11 +30,6 @@ export DEBIAN_FRONTEND=noninteractive
 say "安装系统包"
 apt-get update -qq
 apt-get install -y -qq python3 python3-venv git curl ca-certificates sqlite3 >/dev/null
-if [ -n "$AGENTS" ] && ! command -v node >/dev/null; then
-  say "为智能体安装 Node.js 22"
-  curl -fsSL https://deb.nodesource.com/setup_22.x | bash - >/dev/null
-  apt-get install -y -qq nodejs >/dev/null
-fi
 
 say "创建 $APP_USER 用户"
 id "$APP_USER" >/dev/null 2>&1 || useradd --system --create-home --home-dir "$HOME_DIR" --shell /bin/bash "$APP_USER"
@@ -58,18 +51,6 @@ python3 -m venv "$PREFIX/.venv"
 "$PREFIX/.venv/bin/pip" install -q --upgrade pip
 "$PREFIX/.venv/bin/pip" install -q "$PREFIX"
 
-agent_lines=""
-if [[ ",$AGENTS," == *",claude,"* ]]; then
-  say "安装 Claude Code 和它的 ACP 适配器"
-  npm install -g --silent @anthropic-ai/claude-code @agentclientprotocol/claude-agent-acp >/dev/null
-  agent_lines+=$'AGENT_CLAUDE_COMMAND=claude-agent-acp\nAGENT_CLAUDE_NAME=Claude Code\n'
-fi
-if [[ ",$AGENTS," == *",codex,"* ]]; then
-  say "安装 Codex 和它的 ACP 适配器"
-  npm install -g --silent @openai/codex @agentclientprotocol/codex-acp >/dev/null
-  agent_lines+=$'AGENT_CODEX_COMMAND=codex-acp\nAGENT_CODEX_NAME=Codex\n'
-fi
-
 if [ ! -f "$CONF/.env" ]; then
   say "写入 $CONF/.env"
   PASSWORD=$(head -c 18 /dev/urandom | base64 | tr -d '/+=' | head -c 20)
@@ -82,7 +63,6 @@ if [ ! -f "$CONF/.env" ]; then
     echo "WORKSPACE_DIR=$WORK"
     echo "FILES_ROOTS=$WORK"
     echo "TRUST_PROXY=$([ -n "$DOMAIN" ] && echo true || echo false)"
-    echo "# NOTIFY_WEBHOOK=https://hooks.slack.com/services/…"
     echo "# BRAND_NAME=你的名字"
     echo "# BRAND_LOGO=/etc/agentwebui/logo.svg"
     echo
@@ -90,7 +70,6 @@ if [ ! -f "$CONF/.env" ]; then
     echo "# PROVIDER_OPENROUTER_URL=https://openrouter.ai/api/v1"
     echo "# PROVIDER_OPENROUTER_KEY=sk-or-…"
     echo
-    printf '%s' "$agent_lines"
   } > "$CONF/.env"
   NEW_PASSWORD=$PASSWORD
 fi
@@ -134,7 +113,4 @@ say "完成"
 echo "打开：     ${DOMAIN:+https://$DOMAIN}${DOMAIN:-http://127.0.0.1:$PORT (ssh -L $PORT:127.0.0.1:$PORT 这台服务器)}"
 [ -n "${NEW_PASSWORD:-}" ] && echo "密码：     $NEW_PASSWORD   (PASSWORD in $CONF/.env)"
 echo "配置：     $CONF/.env，改完运行 sudo systemctl restart agentwebui"
-echo "文件：     智能体在 $WORK 里工作；从文件页把仓库克隆到那里"
-[[ ",$AGENTS," == *",claude,"* ]] && echo "Claude：   登录一次：sudo -iu $APP_USER claude（然后 /login）"
-[[ ",$AGENTS," == *",codex,"* ]] && echo "Codex：    登录一次：sudo -iu $APP_USER codex login --device-auth"
-echo "Git：      给 $APP_USER 一个部署密钥（sudo -iu $APP_USER ssh-keygen -t ed25519）才能推送和拉取"
+echo "文件：     工作区文件在 $WORK 里；从文件页浏览、编辑和上传"

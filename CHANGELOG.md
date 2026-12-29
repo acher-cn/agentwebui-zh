@@ -6,31 +6,32 @@ change settings or behavior, and its entry says how.
 
 ## [Unreleased]
 
+### Removed
+
+- Agents (ACP), account quota, the agent provider menu, the `NOTIFY_WEBHOOK` webhook and the Git API. What is
+  left is model chat, file uploads, history, voice and workspace files. `AGENT_…`, `NOTIFY_WEBHOOK`,
+  `LOCK_MODEL` and `LOCK_FOLDER` lines in an old `.env` are ignored. Agent chats from before stay in the
+  database but are never listed or continued.
+- Providers are no longer shown: `/api/config` has no `providers` or `agents` list, models carry opaque ids, a
+  reply's `meta.model` is the model name only, and error messages never name a provider, an address, a setting
+  or a server path.
+- The Docker image takes no `AGENTS` build argument and installs no Node.js or Git:
+  `docker build -t agentwebui:local .`
+- `BRAND_THEME` now defaults to `system` (follow the system) for a new browser.
+
 ### Added
 
-- `AGENT_<ID>_MODE`: new chats with that agent start in this mode (its id or name, e.g. "Accept all edits") instead of
-  the agent's own default.
-- Account quota from ACP agents: when an agent advertises `quota` (Codex does for ChatGPT subscriptions), the
-  agent bar shows the remaining percentages and Context lists each meter with its reset time. The quota refreshes
-  when the agent starts, when it reports an update, and after a reply. The last snapshot is kept across restarts
-  and provider changes as a last-known value, so its reset time remains available while another provider is active.
-  While the page is open and the agent is running, quota refreshes about once a minute even without a reply,
-  including spend by other Codex sessions.
-- A provider menu in the agent bar for agents whose `AGENT_<ID>_PROVIDER` command lists choices, such as Codex
-  with multiple model providers. Switching restarts the agent and opens a new chat; existing chats keep their
-  original provider.
-- Docs for running it on your own computer (a model, an agent, where agents work, how to tell it started and how
-  to update), how `.env` is read, what stops it from starting, setting up each agent, what `DATA_DIR` holds, what a
-  backup leaves out, and how to restore one. The HTTP API, its events and embed-link signing are in `docs/API.md`,
-  and the README shows screenshots again.
-- Docs for which models count as local: the engines that are recognised, how an address is classed,
-  `PROVIDER_<ID>_LOCAL` both ways for engines it doesn't recognise, and how to read the reason the picker gives.
-- Signed attestations for the published Docker images: `gh attestation verify` shows that this repository built them.
+- Docs for running it on your own computer (a model, workspace files, how to tell it started and how to update),
+  how `.env` is read, what stops it from starting, what `DATA_DIR` holds, what a backup leaves out, and how to
+  restore one. The HTTP API, its events and embed-link signing are in `docs/API.md`, and the README shows
+  screenshots again.
+- Docs for which models count as local: the engines that are recognised, how an address is classed, and
+  `PROVIDER_<ID>_LOCAL` both ways for engines it doesn't recognise. The page only learns whether a model is
+  local, never the address or engine behind it.
 
 ### Changed
 
-- A reply's thinking and tool calls that follow each other fold into one block, closed until you open it. Text,
-  plans and permission questions stay in view.
+- A reply's thinking folds into one block, closed until you open it. Text stays in view.
 - A title you are typing in the sidebar stays when the chat list refreshes. Before, the old title replaced it.
 - The Python package, the command, the systemd service and the install script's paths are all named `agentwebui`:
   run `agentwebui` (and `agentwebui backup`), and the install script uses `/opt/agentwebui`, `/etc/agentwebui` and
@@ -38,23 +39,15 @@ change settings or behavior, and its entry says how.
   image, the volumes and the paths inside the container are the same.
 - On a server set up by the install script of 0.3.0 or earlier: stop and disable the old service and delete its unit
   and its file in `/etc/cron.d`; move its `.env` to `/etc/agentwebui/.env` and its data folder to
-  `/var/lib/agentwebui`, and set `DATA_DIR=/var/lib/agentwebui` in that `.env`; then run the script again. The chats,
-  the password and the agents' sign-ins carry over.
+  `/var/lib/agentwebui`, and set `DATA_DIR=/var/lib/agentwebui` in that `.env`; then run the script again. The
+  chats and the password carry over.
 
 ### Fixed
 
 - A chat keeps your unsent message and attachments when you switch to another chat or reload the page, until the
   tab is closed. Before, they were lost.
-- Enter answers a permission request only through the button that has focus. Before, Enter allowed the request when
-  its Deny button had focus, and when nothing on the page had focus.
 - Behind a proxy with its own login, the browser can load the web app manifest. Before, it asked for it without the
   login cookie and got the login page.
-- In voice mode, "do not allow that", "don't approve" and "I refuse to allow that" deny a permission request. Before,
-  they allowed it.
-- An agent's quota shows as last known when the agent stops right after reporting it. Before, it could still show as
-  current.
-- A permission request shows the whole command or input. Before, it was cut at 600 characters without a sign that
-  anything was missing.
 - Switching to a chat whose reply is still running, or switching chats with the side panel open, no longer stops
   every chat from showing until a reload.
 

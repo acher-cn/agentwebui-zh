@@ -290,15 +290,33 @@ export async function switchModel(chatId, target) {
   } catch (e) { toast(e.message); }
 }
 
+// Optimistic: the UI (effort radio, web-search switch, …) moves on the tap,
+// the PATCH runs behind it. Waiting for the server first left the old check
+// sitting there for ~1s on a slow link. A failed save rolls back; a newer
+// tap supersedes an older in-flight one so responses can't revert it.
+const updateSeq = new Map();
 export async function updateChat(id, patch, done) {
+  const seq = (updateSeq.get(id) || 0) + 1;
+  updateSeq.set(id, seq);
+  const before = store.get().chat;
+  const snapshot = before?.id === id ? Object.fromEntries(Object.keys(patch).map((k) => [k, before[k]])) : null;
+  if (snapshot) store.set({ chat: { ...before, ...patch } });
   try {
     const updated = await api(`/api/chats/${id}`, { method: 'PATCH', body: patch });
+    if (updateSeq.get(id) !== seq) return updated;
     const chat = store.get().chat;
     if (chat?.id === id) store.set({ chat: { ...chat, ...updated } });
-    await loadChats();
+    loadChats();
     if (done) toast(done);
     return updated;
-  } catch (e) { toast(e.message); return null; }
+  } catch (e) {
+    if (snapshot && updateSeq.get(id) === seq) {
+      const chat = store.get().chat;
+      if (chat?.id === id) store.set({ chat: { ...chat, ...snapshot } });
+    }
+    toast(e.message);
+    return null;
+  }
 }
 
 export const renameChat = (id, title) => updateChat(id, { title });

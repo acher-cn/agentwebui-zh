@@ -112,3 +112,29 @@ async def test_phone_sidebar_row_switches_on_first_tap(page):
     await phone.wait_for_function(f"() => location.hash === '#/c/{second}'")
     await phone.wait_for_selector(".side.drawer", state="detached")
     await phone.close()
+
+
+async def test_phone_effort_switch_is_optimistic(page):
+    import asyncio
+    chat = await new_chat(page)
+    phone = await page.context.browser.new_page(
+        viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
+    await phone.goto(page.url.split('#')[0])
+    await phone.wait_for_selector("#composer")
+    await show(phone, chat)
+    await phone.wait_for_selector("[aria-label='添加文件等']")
+    # Hold the save request open: the check must move on the tap, not on reply.
+    release = asyncio.Event()
+    async def slow_patch(route):
+        await release.wait()
+        await route.continue_()
+    await phone.route("**/api/chats/*", slow_patch)
+    await phone.tap("[aria-label='添加文件等']")
+    await phone.wait_for_selector("[role='menuitemradio']")
+    await phone.tap("[role='menuitemradio']:has-text('低')")
+    checked = await phone.eval_on_selector_all(
+        "[role='menuitemradio']", "els => els.filter(e => e.getAttribute('aria-checked') === 'true').map(e => e.textContent)")
+    assert len(checked) == 1 and '低' in checked[0]
+    release.set()
+    await phone.wait_for_timeout(300)
+    await phone.close()

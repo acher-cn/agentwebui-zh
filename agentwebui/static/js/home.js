@@ -1,5 +1,5 @@
 // New chat home (Home board): greeting, the big composer, starters and recent chats. A temporary chat starts here too.
-import { html, useState, useEffect, store, useStore, greeting, ago, cx } from './lib.js';
+import { html, useState, useEffect, store, useStore, greeting, ago, cx, navigate } from './lib.js';
 import { Icon } from './icons.js';
 import { Logo, targetLogo } from './logos.js';
 import { BrandLogo } from './brand.js';

@@ -69,3 +69,8 @@ async def test_leaving_and_reopening_a_chat_that_is_still_running(page):
     await show(page, running)
     await page.wait_for_selector("[aria-label='停止回复']")
     await page.click("[aria-label='停止回复']")
+
+
+async def test_home_notification_button_opens_notification_settings(page):
+    await page.click(".home-header [aria-label='通知']")
+    await page.wait_for_function("() => location.hash === '#/settings/notifications'")

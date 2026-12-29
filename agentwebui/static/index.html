@@ -8,21 +8,123 @@
 <link rel="icon" href="/brand/logo">
 <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
 <link rel="apple-touch-icon" href="/brand/logo">
-<link rel="preload" href="/assets/fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/css/tokens.css">
-<link rel="stylesheet" href="/assets/css/base.css">
-<link rel="stylesheet" href="/assets/css/app.css">
+<!-- 首屏骨架样式必须内联在入口里（学灵绘）：外部 CSS/JS 还没到、或加载
+     失败时，首帧也不能白屏。颜色按主题类分套（下方主题脚本在首帧前就
+     定好类），与 tokens.css 的 --bg/--tx 对齐，别写死一套：
+     暗色背景配深色字就是「黑屏打不开」。 -->
+<style>
+  html, body { margin: 0; background: #111114; }
+  html.light, html.light body { background: #ffffff; }
+  html.paper, html.paper body { background: #f8f4ec; }
+  html.graphite, html.graphite body { background: #121417; }
+  html.terminal, html.terminal body { background: #0a0f0b; }
+  html.hc, html.hc body { background: #000000; }
+  #boot-skeleton { min-height: 100svh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; box-sizing: border-box; text-align: center; font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; color: #8b8b95; background: #111114; }
+  html.light #boot-skeleton { color: #6b6b74; background: #ffffff; }
+  html.paper #boot-skeleton { color: #6f6250; background: #f8f4ec; }
+  html.graphite #boot-skeleton { color: #8f98a5; background: #121417; }
+  html.terminal #boot-skeleton { color: #79b08d; background: #0a0f0b; }
+  html.hc #boot-skeleton { color: #c8c8c8; background: #000000; }
+  #boot-logo { width: 56px; height: 56px; border-radius: 16px; object-fit: cover; }
+  #boot-title { font-size: 20px; font-weight: 600; color: #ededf0; }
+  html.light #boot-title { color: #18181b; }
+  html.paper #boot-title { color: #2b241b; }
+  html.graphite #boot-title { color: #eef1f4; }
+  html.terminal #boot-title { color: #d9ffe6; }
+  html.hc #boot-title { color: #ffffff; }
+  #boot-note { font-size: 14px; line-height: 1.6; }
+  #boot-spin { width: 22px; height: 22px; border-radius: 50%; border: 2px solid currentColor; border-top-color: transparent; opacity: .7; animation: boot-spin .8s linear infinite; }
+  @keyframes boot-spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { #boot-spin { animation: none; } }
+  #boot-retry { font: inherit; font-size: 14px; padding: 8px 20px; border-radius: 8px; border: 1px solid rgba(255,255,255,.18); background: #ededf0; color: #111114; cursor: pointer; }
+  html.light #boot-retry, html.paper #boot-retry { border-color: rgba(0,0,0,.14); background: #18181b; color: #ffffff; }
+</style>
 <script>
   // Apply the saved theme before the first paint so the page never flashes the wrong colors.
   try {
     var p = JSON.parse(localStorage.getItem('awl.appearance') || '{}');
     var t = p.theme || 'system', light = t === 'light' || t === 'paper' || (t === 'system' && !matchMedia('(prefers-color-scheme: dark)').matches) || (t === 'custom' && p.base === 'light');
     document.documentElement.className = 'app' + (light ? ' light' : '') + ({ graphite: ' graphite', terminal: ' terminal', paper: ' paper', hc: ' hc' }[t] || '');
+    var bg = { graphite: '#121417', terminal: '#0a0f0b', paper: '#f8f4ec', hc: '#000000' }[t] || (light ? '#ffffff' : '#111114');
+    document.querySelector('meta[name="theme-color"]').content = bg;
   } catch (e) {}
 </script>
+<link rel="preload" href="/assets/fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/css/tokens.css">
+<link rel="stylesheet" href="/assets/css/base.css">
+<link rel="stylesheet" href="/assets/css/app.css">
 </head>
 <body>
-<div id="root"></div>
+<!-- 首屏骨架直接写在入口里（学灵绘）：JS 没跑起来时也不许纯白屏，应用
+     挂载会整块替换它。发版后手机可能拿着旧入口、旧的带版本号脚本已
+     不存在，加载失败就自动刷新一次拿新入口（60 秒内只刷一次防死循环），
+     再不行把骨架文案换成可点的手动刷新。 -->
+<div id="root">
+  <div id="boot-skeleton" aria-busy="true">
+    <img id="boot-logo" src="/brand/logo" alt="" width="56" height="56" onerror="this.hidden=true">
+    <div id="boot-title">AI 对话</div>
+    <div id="boot-spin" aria-hidden="true"></div>
+    <div id="boot-note">正在加载…</div>
+    <button id="boot-retry" type="button" hidden>刷新页面</button>
+  </div>
+</div>
+<script>
+  (function () {
+    var KEY = 'aw-boot-reload';
+    // 自动刷新救不回来时给可点的手动刷新。骨架还在就亮骨架里的按钮；
+    // 应用已替换骨架又渲染失败（根节点空白）时补一层覆盖层，颜色按
+    // 当前主题类取，暗色下也看得见。
+    var showRetry = function () {
+      var btn = document.getElementById('boot-retry');
+      if (btn) {
+        var note = document.getElementById('boot-note');
+        if (note) note.textContent = '加载没成功，刷新一下试试';
+        var spin = document.getElementById('boot-spin');
+        if (spin) spin.hidden = true;
+        btn.hidden = false;
+        btn.onclick = function () { location.reload(); };
+        return;
+      }
+      if (document.getElementById('boot-overlay')) return;
+      var light = document.documentElement.classList.contains('light') || document.documentElement.classList.contains('paper');
+      var overlay = document.createElement('div');
+      overlay.id = 'boot-overlay';
+      overlay.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;box-sizing:border-box;text-align:center;font-family:system-ui,-apple-system,sans-serif;font-size:14px;background:' + (light ? '#ffffff' : '#111114') + ';color:' + (light ? '#6b6b74' : '#8b8b95');
+      var text = document.createElement('div');
+      text.textContent = '加载没成功，刷新一下试试';
+      var retry = document.createElement('button');
+      retry.id = 'boot-retry';
+      retry.type = 'button';
+      retry.textContent = '刷新页面';
+      retry.style.cssText = 'font:inherit;font-size:14px;padding:8px 20px;border-radius:8px;cursor:pointer;border:1px solid ' + (light ? 'rgba(0,0,0,.14)' : 'rgba(255,255,255,.18)') + ';background:' + (light ? '#18181b' : '#ededf0') + ';color:' + (light ? '#ffffff' : '#111114');
+      retry.onclick = function () { location.reload(); };
+      overlay.appendChild(text);
+      overlay.appendChild(retry);
+      document.body.appendChild(overlay);
+    };
+    var reloadOnce = function () {
+      if (window.__awMounted) return;
+      var last = 0;
+      try { last = Number(sessionStorage.getItem(KEY) || 0); } catch (e) {}
+      if (Date.now() - last < 60000) { showRetry(); return; }
+      // 记号存不进去（存储被禁的内置浏览器）就不自动刷：没有防死循环
+      // 记号时自动刷新会一轮轮刷下去，改给手动按钮。
+      try {
+        sessionStorage.setItem(KEY, String(Date.now()));
+        if (!sessionStorage.getItem(KEY)) throw new Error('storage unavailable');
+      } catch (e) { showRetry(); return; }
+      location.reload();
+    };
+    // 入口脚本/样式（带版本号的 /assets/*）加载失败：多半是旧入口配新部署
+    window.addEventListener('error', function (event) {
+      var target = event.target;
+      var url = (target && (target.src || target.href)) || '';
+      if (url.indexOf('/assets/') !== -1) reloadOnce();
+    }, true);
+    // 兜底：10 秒还没挂载就当加载失败处理
+    setTimeout(reloadOnce, 10000);
+  })();
+</script>
 <noscript><p style="padding: 24px; font-family: system-ui">此页面需要启用 JavaScript。</p></noscript>
 <script type="module" src="/assets/js/main.js"></script>
 </body>

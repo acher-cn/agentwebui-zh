@@ -273,6 +273,7 @@ async def index(request: web.Request) -> web.Response:
     settings = request.app[SETTINGS]
     page = (STATIC / "index.html").read_text(encoding="utf-8")
     page = re.sub(r"<title>.*?</title>", f"<title>{_html(settings.brand_name)}</title>", page, count=1)
+    page = page.replace('<div id="boot-title">AI 对话</div>', f'<div id="boot-title">{_html(settings.brand_name)}</div>')
     page = page.replace('<html lang="en" class="app">', '<html lang="zh-CN" class="app">')
     if settings.brand_logo:
         page = page.replace('<html lang="zh-CN" class="app">', '<html lang="zh-CN" class="app" data-own-logo>')
@@ -295,7 +296,7 @@ async def manifest(request: web.Request) -> web.Response:
     return web.json_response({
         "name": settings.brand_name, "short_name": settings.brand_name[:12], "lang": "zh-CN", "start_url": "/", "display": "standalone",
         "background_color": "#111114", "theme_color": "#111114", "icons": icons},
-        content_type="application/manifest+json")
+        content_type="application/manifest+json", headers={"Cache-Control": "no-cache"})
 
 
 def _logo_type(settings: Settings) -> str:
@@ -303,11 +304,17 @@ def _logo_type(settings: Settings) -> str:
 
 
 async def brand_logo(request: web.Request) -> web.StreamResponse:
+    """BRAND_LOGO 的统一出口：登录页、侧栏、favicon、PWA 图标和首屏骨架都指向
+    这里。值可以是图片 URL、站内路径（如 /assets/brand/mark-teal.svg）或服务器
+    上的文件路径；没配或文件不存在就用内置标志。绝对路径先看磁盘上有没有这个
+    文件，有就发文件，没有才当站内路径跳转。"""
     settings = request.app[SETTINGS]
     if settings.brand_logo.startswith(("http://", "https://")):
         raise web.HTTPFound(settings.brand_logo)
     path = Path(os.path.expanduser(settings.brand_logo)) if settings.brand_logo else STATIC / "logo.svg"
     if not path.is_file():
+        if settings.brand_logo.startswith("/") and not settings.brand_logo.startswith("//"):
+            raise web.HTTPFound(settings.brand_logo)
         path = STATIC / "logo.svg"
     return web.FileResponse(path, headers={"Cache-Control": "max-age=3600"})
 

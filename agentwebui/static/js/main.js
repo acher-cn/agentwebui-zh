@@ -167,4 +167,7 @@ for (const type of ['gesturestart', 'gesturechange']) {
 }
 document.addEventListener('touchmove', (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
 render(html`<${App} />`, document.getElementById('root'));
+// 首帧渲染完才置挂载标记：入口里的看门狗靠它判断骨架已被真界面替换，
+// 置早了（渲染前）加载失败时看门狗会误判已挂载、不再兜底刷新。
+requestAnimationFrame(() => { window.__awMounted = true; });
 export { Icon };

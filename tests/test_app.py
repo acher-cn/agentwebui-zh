@@ -454,6 +454,20 @@ async def test_a_brand_logo_replaces_the_logo_of_every_theme(settings_for, clien
     assert await (await client.get("/brand/logo")).read() == b"\x89PNG\r\n\x1a\n"
 
 
+async def test_a_brand_logo_can_be_a_url_or_a_site_path(settings_for, client_for):
+    # BRAND_LOGO 也可以是图片 URL 或站内路径，/brand/logo 统一跳转过去；
+    # 页面照样打 data-own-logo 标记，前端各处 logo 都走这个出口。
+    client = await client_for(settings_for(brand_logo="https://example.com/logo.png"))
+    response = await client.get("/brand/logo", allow_redirects=False)
+    assert response.status == 302 and response.headers["Location"] == "https://example.com/logo.png"
+    assert "data-own-logo" in await (await client.get("/")).text()
+
+    client = await client_for(settings_for(brand_logo="/assets/brand/mark-teal.svg"))
+    response = await client.get("/brand/logo", allow_redirects=False)
+    assert response.status == 302 and response.headers["Location"] == "/assets/brand/mark-teal.svg"
+    assert (await client.get("/brand/logo")).status == 200  # 跟着跳转能拿到图
+
+
 async def test_the_browser_checks_client_files_after_an_update(settings_for, client_for):
     client = await client_for(settings_for())
     response = await client.get("/assets/js/main.js")
@@ -466,6 +480,20 @@ async def test_the_page_loads_the_client_from_an_address_that_changes_with_it(se
     script = re.search(r'<script type="module" src="(/assets/[0-9a-f]{12}/js/main\.js)"', page)
     assert script and (await client.get(script.group(1))).status == 200
     assert '"/assets/css/' not in page
+
+
+async def test_the_page_carries_an_inline_boot_skeleton(settings_for, client_for):
+    # 加载时不白屏（学灵绘）：骨架和看门狗都内联在入口里，JS 没跑起来也看得见；
+    # 品牌名进骨架标题，入口与 manifest 都不许缓存旧的。
+    client = await client_for(settings_for(brand_name="小芒 AI"))
+    response = await client.get("/")
+    page = await response.text()
+    assert response.headers["Cache-Control"] == "no-cache"
+    assert 'id="boot-skeleton"' in page and '<div id="boot-title">小芒 AI</div>' in page
+    assert '<img id="boot-logo" src="/brand/logo"' in page  # 骨架 logo 与全站同源
+    assert "正在加载" in page and "__awMounted" in page and "aw-boot-reload" in page
+    manifest = await client.get("/manifest.webmanifest")
+    assert manifest.headers["Cache-Control"] == "no-cache"
 
 
 async def test_every_logo_the_client_names_is_served(settings_for, client_for):

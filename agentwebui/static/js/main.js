@@ -166,6 +166,23 @@ for (const type of ['gesturestart', 'gesturechange']) {
   document.addEventListener(type, (e) => e.preventDefault(), { passive: false });
 }
 document.addEventListener('touchmove', (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+// Double-tap zoom: iOS Safari still zooms on a quick second tap in places
+// touch-action does not reach, so swallow that second tap's default. Only
+// non-interactive targets: buttons/links/inputs keep rapid taps and word
+// selection, and long-press selection is untouched. Trade-off: double-tap
+// word-select on plain message text no longer fires (long-press still does).
+let lastTap = null;
+document.addEventListener('touchend', (e) => {
+  if (e.touches.length || e.changedTouches.length !== 1) { lastTap = null; return; }
+  const t = e.changedTouches[0];
+  const now = Date.now();
+  const dbl = lastTap && now - lastTap.time < 350
+    && Math.hypot(t.clientX - lastTap.x, t.clientY - lastTap.y) < 40;
+  lastTap = dbl ? null : { time: now, x: t.clientX, y: t.clientY };
+  if (dbl && !e.target.closest('button, a, input, textarea, select, label, [role="button"], [contenteditable]')) {
+    e.preventDefault();
+  }
+}, { passive: false });
 render(html`<${App} />`, document.getElementById('root'));
 // 首帧渲染完才置挂载标记：入口里的看门狗靠它判断骨架已被真界面替换，
 // 置早了（渲染前）加载失败时看门狗会误判已挂载、不再兜底刷新。

@@ -2,14 +2,20 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
-/* No pinch/double-tap zoom on touch devices (same as Linhue): only vertical
-   panning is handed to the browser, so pinch-zoom is never a browser gesture.
-   `manipulation` would still allow pinch-zoom. iOS gesture events are also
-   blocked in main.js. Inner scrollers (code blocks, tables) keep their own
-   touch-action, so horizontal scrolling inside them still works. */
+/* No pinch/double-tap zoom on touch devices: only vertical panning is handed
+   to the browser, so pinch-zoom is never a browser gesture. `manipulation`
+   would still allow pinch-zoom. This must apply to every element, not just
+   html/body: the browser intersects touch-action from the touch target up to
+   its scrolling ancestor, and the chat/home/settings scrollers are inner
+   divs, so a body-only rule never joins the intersection and iOS Safari
+   double-tap zoom leaks through. Horizontal scrollers (code blocks, tables,
+   file view) get pan-x too — still no pinch-zoom. Sliders keep every touch.
+   iOS gesture events and double-tap are also blocked in main.js. */
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 @media (any-pointer: coarse) {
-  html, body { touch-action: pan-y; }
+  * { touch-action: pan-y; }
+  .prose .tablewrap, .codeblock pre, .fm-crumbs, .fm-scroll, .fm-code textarea, .lb-body { touch-action: pan-x pan-y; }
+  input[type="range"] { touch-action: none; }
 }
 .app {
   font-family: var(--font); font-size: var(--size); line-height: 1.5; color: var(--tx); background: var(--bg);

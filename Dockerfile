@@ -23,6 +23,5 @@ USER agentwebui
 # limit. docker-compose.yml turns it on for Caddy.
 ENV HOST=0.0.0.0 PORT=3000 DATA_DIR=/data WORKSPACE_DIR=/work FILES_ROOTS=/work AWL_ENV_FILE=/app/.env
 EXPOSE 3000
-VOLUME ["/data", "/work", "/home/agentwebui"]
 HEALTHCHECK --interval=30s --timeout=5s CMD curl -fsS http://127.0.0.1:3000/api/health || exit 1
 CMD ["agentwebui"]

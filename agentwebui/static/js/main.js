@@ -160,7 +160,11 @@ function brandDefaults(brand) {
 }
 
 window.addEventListener('error', (e) => console.error(e.error || e.message));
-// iOS Safari ignores user-scalable=no; block pinch zoom except in the image lightbox.
-document.addEventListener('gesturestart', (e) => { if (!e.target.closest?.('.lightbox')) e.preventDefault(); });
+// iOS Safari ignores user-scalable=no, so block pinch zoom at the event level
+// too (gesturestart alone is not enough; multi-touch moves must be stopped).
+for (const type of ['gesturestart', 'gesturechange']) {
+  document.addEventListener(type, (e) => e.preventDefault(), { passive: false });
+}
+document.addEventListener('touchmove', (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
 render(html`<${App} />`, document.getElementById('root'));
 export { Icon };

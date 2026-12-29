@@ -2,10 +2,15 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
-/* Double-tap zoom off; scrolling stays. Pinch zoom is off via the viewport (and gesturestart in main.js),
-   except inside the image lightbox. */
-html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
-.lightbox { touch-action: auto; }
+/* No pinch/double-tap zoom on touch devices (same as Linhue): only vertical
+   panning is handed to the browser, so pinch-zoom is never a browser gesture.
+   `manipulation` would still allow pinch-zoom. iOS gesture events are also
+   blocked in main.js. Inner scrollers (code blocks, tables) keep their own
+   touch-action, so horizontal scrolling inside them still works. */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+@media (any-pointer: coarse) {
+  html, body { touch-action: pan-y; }
+}
 .app {
   font-family: var(--font); font-size: var(--size); line-height: 1.5; color: var(--tx); background: var(--bg);
   -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;

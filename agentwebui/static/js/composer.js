@@ -21,7 +21,7 @@ export function TargetButton({ value, onClick, big }) {
 export const EFFORTS = [['', '自动', '由模型决定'], ['low', '低', '回答更快'], ['medium', '中', '均衡'], ['high', '高', '想得更久']];
 export const effortLabel = (v) => (EFFORTS.find(([id]) => id === (v || '')) || EFFORTS[0])[1];
 
-export function Composer({ chat, target, onTarget, project, onProject, temporary, big = false, live, effort, onEffort }) {
+export function Composer({ chat, target, onTarget, project, onProject, temporary, big = false, live, effort, onEffort, webSearch, onWebSearch }) {
   const { config, prefs, projects } = useStore((s) => ({ config: s.config, prefs: s.chatPrefs, projects: s.projects }));
   const [text, setText] = useState(() => (chat ? drafts.get(chat.id).text : store.get().draftText || ''));
   const [files, setFiles] = useState(() => (chat ? drafts.get(chat.id).files : []));
@@ -82,7 +82,7 @@ export function Composer({ chat, target, onTarget, project, onProject, temporary
     setText('');
     setFiles([]);
     if (!chat) store.set({ draftText: '' });
-    const ok = await send(message, { target, files: sent, project, temporary, effort });
+    const ok = await send(message, { target, files: sent, project, temporary, effort, webSearch });
     if (!ok) {
       // You may be in another chat by now, where this composer can't show the message again.
       if (chat && !chat.temporary && !area.current) drafts.set(chat.id, message, sent);
@@ -111,7 +111,7 @@ export function Composer({ chat, target, onTarget, project, onProject, temporary
   const pickTarget = () => openPicker({ value: target, onPick: onTarget });
   const roots = config?.roots || [];
   const currentProject = projects.find((p) => p.id === (chat ? chat.project_id : project));
-  const startVoice = () => store.set({ voice: { active: true, target: info?.name, send: (words) => send(words, { target, project, temporary, effort }) } });
+  const startVoice = () => store.set({ voice: { active: true, target: info?.name, send: (words) => send(words, { target, project, temporary, effort, webSearch }) } });
 
   return html`<div class=${cx('composer', big && 'big', dragging && 'dragging')}
     onDragOver=${(e) => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { e.preventDefault(); setDragging(true); } }}
@@ -131,6 +131,9 @@ export function Composer({ chat, target, onTarget, project, onProject, temporary
       ${temporary && html`<span class="chip on" title="不会保存，离开后消失"><${Icon} name="temporary" size=${14} />临时</span>`}
       <span style="flex: 1"></span>
       <${TargetButton} value=${target} big=${big} onClick=${pickTarget} />
+      ${config?.web_search && html`<button class=${cx('target-btn search-btn', webSearch && 'on')} aria-pressed=${!!webSearch}
+        title=${webSearch ? '联网搜索已开启' : '开启联网搜索'} aria-label="联网搜索" onClick=${() => onWebSearch?.(!webSearch)}>
+        <${Icon} name="globe" size=${15} /><span class="tname">联网搜索</span></button>`}
       <button class=${cx('target-btn effort-btn', effort && 'on')} ref=${effortMenu.ref} aria-haspopup="menu" aria-expanded=${effortMenu.open}
         title="思考强度" aria-label=${`思考强度：${effortLabel(effort)}`} onClick=${effortMenu.toggle}>
         <${Icon} name="gauge" size=${15} /><span class="tname">${effortLabel(effort)}</span>

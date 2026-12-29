@@ -25,6 +25,10 @@ class ProviderError(Exception):
     pass
 
 
+class ToolsUnsupported(ProviderError):
+    """The upstream rejected the tools parameter; the caller can fall back to searching first."""
+
+
 def opaque_id(provider_id: str) -> str:
     """The provider part of a model id as the page sees it: stable, and naming nobody."""
     return "p" + hashlib.sha256(provider_id.encode()).hexdigest()[:12]
@@ -92,7 +96,7 @@ class Providers:
 
     async def stream(self, target: str, history: list[dict[str, Any]],
                      params: dict[str, Any] | None = None) -> AsyncIterator[tuple[str, Any]]:
-        """Yield ("delta", text), ("thought", text), ("finish", reason) and finally ("usage", dict) for one reply."""
+        """Yield ("delta", text), ("thought", text), ("tool_calls", list), ("finish", reason), ("usage", dict)."""
         provider_id, _, model = target.partition("/")
         provider = self.providers.get(provider_id)
         if provider is None or not model:
@@ -103,6 +107,7 @@ class Providers:
         # Some upstreams reject reasoning_effort outright; drop it and retry once rather than fail the reply.
         attempts = [body, {k: v for k, v in body.items() if k != "reasoning_effort"}] \
             if "reasoning_effort" in body else [body]
+        calls: dict[int, dict[str, Any]] = {}
         for attempt, attempt_body in enumerate(attempts):
             try:
                 async with self.http.post(f"{provider.url}/chat/completions", json=attempt_body,
@@ -113,6 +118,10 @@ class Providers:
                             log.warning("provider %s: %s %s (retrying without reasoning_effort)",
                                         provider.id, response.status, _error_text(text))
                             continue
+                        if "tools" in attempt_body and response.status in (400, 422) \
+                                and _tools_rejected(_error_text(text)):
+                            log.warning("provider %s: tools rejected: %s", provider.id, _error_text(text))
+                            raise ToolsUnsupported("这个模型不支持工具调用")
                         log.warning("provider %s: %s %s", provider.id, response.status, _error_text(text))
                         raise ProviderError("这个模型暂时用不了，请换一个模型或稍后再试")
                     async for line in response.content:
@@ -136,12 +145,22 @@ class Providers:
                                 yield "thought", thought
                             if isinstance(delta.get("content"), str) and delta["content"]:
                                 yield "delta", delta["content"]
+                            for call in delta.get("tool_calls") or []:
+                                slot = calls.setdefault(int(call.get("index") or 0),
+                                                        {"id": "", "name": "", "arguments": ""})
+                                slot["id"] = call.get("id") or slot["id"]
+                                function = call.get("function") or {}
+                                slot["name"] = function.get("name") or slot["name"]
+                                if isinstance(function.get("arguments"), str):
+                                    slot["arguments"] += function["arguments"]
                             if choice.get("finish_reason"):
                                 yield "finish", str(choice["finish_reason"])
                         if isinstance(chunk.get("usage"), dict):
                             yield "usage", chunk["usage"]
             except (aiohttp.ClientError, TimeoutError) as exc:
                 raise ProviderError("连不上模型服务，请稍后再试") from None
+            if calls:
+                yield "tool_calls", [calls[i] for i in sorted(calls) if calls[i]["name"]]
             return
 
 
@@ -154,3 +173,8 @@ def _error_text(text: str) -> str:
         return str(error)[:300]
     except ValueError:
         return text[:300]
+
+
+def _tools_rejected(message: str) -> bool:
+    text = message.lower()
+    return any(word in text for word in ("tool", "function_call", "function calling"))

@@ -20,6 +20,7 @@ export function Home() {
   const [target, setTarget] = useState(() => draftTarget || defaultTarget());
   const [project, setProject] = useState(draftProject || null);
   const [effort, setEffort] = useState(() => local.get('effort', ''));
+  const [webSearch, setWebSearch] = useState(() => local.get('webSearch', false));
   const temporary = !!draftTemporary;
   useEffect(() => { if (draftTarget) setTarget(draftTarget); }, [draftTarget]);
   useEffect(() => { if (draftProject !== undefined) setProject(draftProject); }, [draftProject]);
@@ -59,7 +60,8 @@ export function Home() {
         ${nothing ? html`<${NoModels} error=${config.models_error} />` : html`
           <${Composer} big target=${target} onTarget=${(t) => { setTarget(t); store.set({ draftTarget: t }); }}
             project=${project} onProject=${pickProject} temporary=${temporary}
-            effort=${effort} onEffort=${(v) => { setEffort(v); local.set('effort', v); }} />
+            effort=${effort} onEffort=${(v) => { setEffort(v); local.set('effort', v); }}
+            webSearch=${webSearch} onWebSearch=${(v) => { setWebSearch(v); local.set('webSearch', v); }} />
           <div class="starters">${STARTERS.map((s) => html`<button class="chip big" key=${s[1]} onClick=${starter(s)}><${Icon} name=${s[0]} size=${15} />${s[1]}</button>`)}</div>`}
         ${recent.length > 0 && !temporary && html`<div class="recent">
           <div class="recent-head"><span>继续上次的对话</span><a href="#" onClick=${(e) => { e.preventDefault(); openPalette(); }}>全部对话</a></div>

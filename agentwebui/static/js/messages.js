@@ -137,6 +137,7 @@ function Part({ part, chat, live, last, lastPart }) {
   switch (part.type) {
     case 'text': return html`<${Markdown} text=${part.text} streaming=${live && lastPart} chat=${chat} open=${last && lastPart} />`;
     case 'thought': return html`<${Reasoning} part=${part} live=${live && lastPart} />`;
+    case 'search': return html`<${SearchPart} part=${part} />`;
     case 'notice': return html`<div class="nt info"><${Icon} name="info" /><div><b>${part.text}</b></div></div>`;
     case 'file': return html`<${FileCard} name=${part.name} mime=${part.mime} size=${part.size}
       url=${part.url || fileUrl(part.id)} download=${part.url || fileUrl(part.id, true)} chat=${chat} />`;
@@ -244,7 +245,7 @@ function Working({ parts, chat, live }) {
     return html`<div class="typing" aria-label="正在写回复"><span class="dot"></span><span class="dot" style="animation-delay: .2s"></span><span class="dot" style="animation-delay: .4s"></span></div>`;
   }
   if (last && last.type === 'text') return null;
-  const label = last?.type === 'thought' ? '思考中…' : '工作中…';
+  const label = last?.type === 'thought' ? '思考中…' : last?.type === 'search' && last.sources === null ? '正在搜索…' : '工作中…';
   const elapsed = live.sentAt ? Math.round((now - live.sentAt) / 1000) : null;
   return html`<div class="blk status-line"><div class="bh">
     <span class="st run" aria-hidden="true"></span><span class="g shim">${label}</span>
@@ -310,5 +311,27 @@ function Actions({ chat, message, last }) {
       <${MenuSep} />
       <${MenuItem} icon="info" onClick=${() => copyText(JSON.stringify(message.meta, null, 2))}>复制回复详情<//>
     <//>`}
+  </div>`;
+}
+
+
+function SearchPart({ part }) {
+  if (part.sources === null) {
+    return html`<div class="searching" role="status"><${Icon} name="globe" size=${15} />
+      <span class="shim">正在搜索「${part.query}」…</span></div>`;
+  }
+  if (!part.sources.length) {
+    return html`<div class="searching done"><${Icon} name="globe" size=${15} /><span>搜索「${part.query}」没有结果</span></div>`;
+  }
+  return html`<div class="sources">
+    <div class="sources-head"><${Icon} name="globe" size=${14} />来源</div>
+    <div class="source-cards">
+      ${part.sources.map((source) => html`<a class="source-card" key=${source.n} href=${source.url} target="_blank" rel="noopener noreferrer"
+        title=${source.title}>
+        <span class="source-top"><span class="source-site">${source.site}</span><span class="source-n">${source.n}</span></span>
+        <span class="source-title">${source.title}</span>
+        ${source.date && html`<span class="source-date">${source.date.slice(0, 10)}</span>`}
+      </a>`)}
+    </div>
   </div>`;
 }

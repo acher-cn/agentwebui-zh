@@ -53,12 +53,19 @@ class Settings:
     brand_greeting: str = ""
     brand_accent: str = ""
     brand_theme: str = "system"  # a new browser follows the system until it picks a theme
+    search_api_key: str = ""  # SEARCH_API_KEY: enables the web_search tool (DeepSeek Search API by default)
+    search_api_url: str = "https://api.deepseek.com/v1/tools/search"
+    search_enabled: bool = True  # SEARCH_ENABLED=false hides web search even with a key
     embed_secret: str = ""  # signs the one-time links that let a page that frames this one sign the browser in
     frame_ancestors: tuple[str, ...] = ()  # pages that may show this one in a frame; else only this server
 
     def provider(self, provider_id: str) -> Provider | None:
         return next((p for p in self.providers if p.id == provider_id), None)
 
+
+    @property
+    def search_available(self) -> bool:
+        return bool(self.search_api_key) and self.search_enabled
 
     @property
     def roots(self) -> tuple[str, ...]:
@@ -136,6 +143,9 @@ def load(env_file: Path | None = None, environ: dict[str, str] | None = None) ->
         brand_name=env.get("BRAND_NAME", "").strip()[:40] or "AgentWebUI", brand_logo=env.get("BRAND_LOGO", "").strip(),
         brand_greeting=env.get("BRAND_GREETING", "").strip()[:120], brand_accent=env.get("BRAND_ACCENT", "").strip(),
         brand_theme=env.get("BRAND_THEME", "").strip() or "system",
+        search_api_key=env.get("SEARCH_API_KEY", "").strip(),
+        search_api_url=env.get("SEARCH_API_URL", "").strip() or "https://api.deepseek.com/v1/tools/search",
+        search_enabled=_yes(env.get("SEARCH_ENABLED", "true")),
         embed_secret=env.get("EMBED_SECRET", "").strip(),
         frame_ancestors=tuple(env.get("FRAME_ANCESTORS", "").split()))
     if not settings.password and not is_loopback(settings.host):

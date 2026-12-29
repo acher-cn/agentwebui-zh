@@ -60,6 +60,16 @@ class Turn:
         if last and last.get("type") == "thought" and "seconds" not in last:
             last["seconds"] = round(time.monotonic() - self._clock.get(id(last), self.started), 1)
 
+    def add_search(self, query: str) -> dict[str, Any]:
+        """A web search in progress; its sources land in the same part when they arrive."""
+        part = self._add({"type": "search", "query": query, "sources": None})
+        self.emit("search", query=query)
+        return part
+
+    def finish_search(self, part: dict[str, Any], sources: list[dict[str, Any]] | None) -> None:
+        part["sources"] = sources if sources is not None else []
+        self.emit("sources", query=part["query"], sources=part["sources"])
+
     def add_text(self, kind: str, text: str) -> None:
         if kind == "text":
             self.text += text

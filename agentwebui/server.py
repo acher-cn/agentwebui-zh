@@ -22,7 +22,8 @@ from aiohttp import web
 
 from . import __version__, workspace
 from .config import Settings, is_loopback
-from .providers import ProviderError, Providers, opaque_id
+from .providers import ProviderError, Providers, ToolsUnsupported, opaque_id
+from .search import NOTE as SEARCH_NOTE, TOOL as SEARCH_TOOL, SearchError, format_results, web_search
 from .store import Store
 from .turns import Turn
 
@@ -114,7 +115,7 @@ def create_app(settings: Settings) -> web.Application:
 
 
 async def _lifetime(app: web.Application):
-    http = aiohttp.ClientSession()
+    http = aiohttp.ClientSession(trust_env=True)  # honour HTTPS_PROXY when the operator sets one
     app[HTTP] = http
     app[PROVIDERS] = Providers(app[SETTINGS].providers, http)
     app[PROVIDERS].locality.start()  # in the background: no page waits for these checks
@@ -462,6 +463,7 @@ async def config(request: web.Request) -> web.Response:
         "password": bool(settings.password),
         "system_prompt": bool(settings.system_prompt),
         "rich_replies": settings.rich_replies,
+        "web_search": settings.search_available,
         "upload_mb": settings.upload_mb,
         "brand": {"name": settings.brand_name, "logo": _logo_url(settings), "greeting": settings.brand_greeting,
                   "accent": settings.brand_accent, "theme": settings.brand_theme},
@@ -526,6 +528,8 @@ def _model_params(raw: Any) -> dict[str, Any]:
         out["temperature"] = round(float(raw["temperature"]), 2)
     if isinstance(raw.get("max_tokens"), int) and 1 <= raw["max_tokens"] <= 1_000_000:
         out["max_tokens"] = raw["max_tokens"]
+    if raw.get("web_search"):
+        out["web_search"] = True
     if isinstance(raw.get("instructions"), str) and raw["instructions"].strip():
         out["instructions"] = raw["instructions"].strip()[:8000]
     return out
@@ -968,13 +972,21 @@ async def _run(app: web.Application, chat: dict[str, Any], message: dict[str, An
         if note := _instructions(app, chat):
             history.insert(0, {"role": "system", "content": note})
         params = {k: chat["config"][k] for k in ("reasoning_effort", "temperature", "max_tokens") if k in chat["config"]}
-        async for kind, value in app[PROVIDERS].stream(chat["target"], history, params):
-            if kind == "usage":
-                meta["usage"] = value
-            elif kind == "finish":
-                meta["finish"] = value
-            else:
-                turn.add_text("text" if kind == "delta" else "thought", value)
+        searching = bool(chat["config"].get("web_search")) and app[SETTINGS].search_available
+        if searching:
+            history.insert(1 if history and history[0]["role"] == "system" else 0,
+                           {"role": "system", "content": f"今天是{time.strftime('%Y年%m月%d日')}。" + SEARCH_NOTE})
+            try:
+                await _reply_with_search(app, chat, history, params, turn, meta)
+            except ToolsUnsupported:
+                if turn.text:
+                    raise
+                # No tool calling upstream: search first with the question, then answer from the results.
+                log.info("chat %s: upstream has no tool calling, searching first", chat["id"])
+                meta["search_fallback"] = True
+                await _search_first(app, chat, message, history, params, turn, meta)
+        else:
+            await _reply(app, chat, history, params, turn, meta)
     except asyncio.CancelledError:
         meta["stop_reason"] = "cancelled"
     except ProviderError as exc:
@@ -993,3 +1005,76 @@ async def _run(app: web.Application, chat: dict[str, Any], message: dict[str, An
         saved = next((m for m in store.messages(chat["id"]) if m["id"] == reply["id"]), reply)
         turn.emit("message", message=_public_message(saved))
         turn.finish()
+
+
+async def _reply(app: web.Application, chat: dict[str, Any], history: list[dict[str, Any]],
+                 params: dict[str, Any], turn: Turn, meta: dict[str, Any]) -> list[dict[str, Any]]:
+    """One streamed model reply; returns its tool calls (usually none)."""
+    calls: list[dict[str, Any]] = []
+    async for kind, value in app[PROVIDERS].stream(chat["target"], history, params):
+        if kind == "usage":
+            meta["usage"] = value
+        elif kind == "finish":
+            meta["finish"] = value
+        elif kind == "tool_calls":
+            calls = value
+        else:
+            turn.add_text("text" if kind == "delta" else "thought", value)
+    return calls
+
+
+async def _do_search(app: web.Application, turn: Turn, query: str,
+                     numbered: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Run one search, showing 正在搜索… then its source cards; sources join the reply-wide numbering."""
+    part = turn.add_search(query)
+    try:
+        sources = await web_search(app[HTTP], app[SETTINGS], query)
+    except SearchError:
+        turn.finish_search(part, None)
+        return []
+    for source in sources:
+        source["n"] = len(numbered) + 1
+        numbered.append(source)
+    turn.finish_search(part, sources)
+    return sources
+
+
+async def _reply_with_search(app: web.Application, chat: dict[str, Any], history: list[dict[str, Any]],
+                             params: dict[str, Any], turn: Turn, meta: dict[str, Any]) -> None:
+    """Tool calling: the model decides when to search; results go back as tool messages, up to 3 rounds."""
+    numbered: list[dict[str, Any]] = []
+    for _ in range(3):
+        before = len(turn.text)
+        calls = await _reply(app, chat, history, {**params, "tools": [SEARCH_TOOL]}, turn, meta)
+        searches = [c for c in calls if c["name"] == "web_search"]
+        if not searches:
+            return
+        history.append({"role": "assistant", "content": turn.text[before:] or None, "tool_calls": [
+            {"id": c["id"] or f"call_{i}", "type": "function",
+             "function": {"name": c["name"], "arguments": c["arguments"] or "{}"}}
+            for i, c in enumerate(calls)]})
+        for i, call in enumerate(calls):
+            if call["name"] != "web_search":
+                content = "这个工具不可用。"
+            else:
+                try:
+                    query = str(json.loads(call["arguments"] or "{}").get("query") or "")
+                except ValueError:
+                    query = ""
+                sources = await _do_search(app, turn, query, numbered) if query else []
+                content = format_results(query, sources, sources[0]["n"] if sources else 1)
+            history.append({"role": "tool", "tool_call_id": call["id"] or f"call_{i}", "content": content})
+    await _reply(app, chat, history, params, turn, meta)  # rounds spent: answer with what was found
+
+
+async def _search_first(app: web.Application, chat: dict[str, Any], message: dict[str, Any],
+                        history: list[dict[str, Any]], params: dict[str, Any],
+                        turn: Turn, meta: dict[str, Any]) -> None:
+    """Fallback when the upstream cannot call tools: search the question, hand the results over, then answer."""
+    query = str(message.get("content") or "").strip()[:200]
+    numbered: list[dict[str, Any]] = []
+    sources = await _do_search(app, turn, query, numbered) if query else []
+    if sources:
+        history.insert(len(history) - 1, {"role": "system", "content":
+                                           format_results(query, sources) + "\n基于以上搜索结果回答并标注来源编号。"})
+    await _reply(app, chat, history, params, turn, meta)

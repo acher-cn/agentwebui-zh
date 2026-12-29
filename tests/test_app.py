@@ -567,3 +567,46 @@ def test_the_backup_command_copies_the_database(tmp_path, monkeypatch):
     assert main(["nonsense"]) == 2
 
 
+
+
+async def test_web_search_tool_calling(settings_for, client_for, fake_openai, fake_search):
+    settings = settings_for(fake_openai=fake_openai, search_api_key="sk-test", search_api_url=fake_search.url)
+    client = await client_for(settings)
+    assert (await (await client.get("/api/config")).json())["web_search"] is True
+    chat = await (await client.post("/api/chats", json={"target": "model:local/searcher",
+                                                        "config": {"web_search": True}})).json()
+    assert chat["config"] == {"web_search": True}
+    reply = await events(await client.post(f"/api/chats/{chat['id']}/messages", json={"text": "今天北京天气？"}))
+    assert fake_search.seen == [{"query": "北京天气", "count": 5}]
+    kinds = [e["type"] for e in reply]
+    assert "search" in kinds and "sources" in kinds
+    sources = next(e for e in reply if e["type"] == "sources")["sources"]
+    assert sources[0]["title"] == "北京今日晴" and sources[0]["n"] == 1
+    # The tool result went back to the model, numbered for citation.
+    tool_message = fake_openai.seen[-1]["messages"][-1]
+    assert tool_message["role"] == "tool" and "[1] 北京今日晴" in tool_message["content"]
+    saved = (await (await client.get(f"/api/chats/{chat['id']}")).json())["messages"][-1]
+    assert any(p["type"] == "search" and p["sources"][0]["url"] == "https://example.com/weather"
+               for p in saved["parts"])
+
+
+async def test_web_search_falls_back_when_tools_unsupported(settings_for, client_for, fake_openai, fake_search):
+    settings = settings_for(fake_openai=fake_openai, search_api_key="sk-test", search_api_url=fake_search.url)
+    client = await client_for(settings)
+    chat = await (await client.post("/api/chats", json={"target": "model:local/notools",
+                                                        "config": {"web_search": True}})).json()
+    reply = await events(await client.post(f"/api/chats/{chat['id']}/messages", json={"text": "今天北京天气？"}))
+    assert not any(e["type"] == "error" for e in reply)
+    assert fake_search.seen and fake_search.seen[0]["query"] == "今天北京天气？"
+    assert any("北京今日晴" in str(m.get("content")) for m in fake_openai.seen[-1]["messages"])
+    assert "tools" not in fake_openai.seen[-1]
+
+
+async def test_web_search_off_or_unconfigured_never_searches(settings_for, client_for, fake_openai, fake_search):
+    settings = settings_for(fake_openai=fake_openai, search_api_key="sk-test", search_api_url=fake_search.url)
+    client = await client_for(settings)
+    chat = await (await client.post("/api/chats", json={"target": "model:local/searcher"})).json()
+    await events(await client.post(f"/api/chats/{chat['id']}/messages", json={"text": "今天北京天气？"}))
+    assert fake_search.seen == [] and "tools" not in fake_openai.seen[-1]
+    bare = await client_for(settings_for(fake_openai=fake_openai))
+    assert (await (await bare.get("/api/config")).json())["web_search"] is False

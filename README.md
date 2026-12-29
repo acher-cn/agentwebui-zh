@@ -96,6 +96,7 @@ docker run -d \
 - 工作区文件在 `work/` 里，页面上可以浏览、查看、编辑、上传、重命名和删除；图片能不能看取决于模型本身是否支持多模态。
 - 更新：`cd src && git pull && docker build -t agentwebui:local .`，再删容器重跑启动命令。镜像不再需要构建参数，也不再装 Node.js。
 - 自定义 logo：在 `.env` 里加 `BRAND_LOGO=`，值可以是图片 URL（`https://…`）、站内路径（如 `/assets/brand/mark-teal.svg`）或服务器上的文件路径（SVG/PNG，建议正方形；Docker 部署用文件路径时记得把图片挂进容器）。登录页、侧栏、浏览器标签图标、装到桌面的应用图标和加载时的骨架屏统一用它；不填就用内置标志。站名同理改 `BRAND_NAME`。改完重启生效。
+- 联网搜索：在 `.env` 里加 `SEARCH_API_KEY=`（DeepSeek 官方搜索接口的 key，每千次成功搜索 5 元；也可以用 `SEARCH_API_URL` 指向兼容的网关转发地址）。配好后输入框旁出现「联网搜索」开关，按对话开关；开启后模型通过工具调用自己决定搜什么，回答带来源卡片与引用编号，上游不支持工具调用时自动改为先搜后答。不填 key 就没有这个开关。`SEARCH_ENABLED=false` 可强制隐藏。
 
 ## What you can do
 

@@ -141,6 +141,15 @@ function fold(live, event) {
     }
     case 'notice':
       return { ...live, parts: [...parts, { type: 'notice', text: event.text }] };
+    case 'search':
+      return { ...live, parts: [...parts, { type: 'search', query: event.query, sources: null }] };
+    case 'sources': {
+      const next = parts.slice();
+      for (let i = next.length - 1; i >= 0; i--) {
+        if (next[i].type === 'search' && next[i].sources === null) { next[i] = { ...next[i], sources: event.sources }; break; }
+      }
+      return { ...live, parts: next };
+    }
     case 'error':
       return { ...live, error: event.message };
     default:
@@ -196,7 +205,7 @@ async function follow(id, response) {
 
 // Send a message. A new chat is created first from the home screen's choices (model, project, temporary).
 // `edit` sends a new version of an earlier message.
-export async function send(text, { target, files = [], project, temporary, edit, effort } = {}) {
+export async function send(text, { target, files = [], project, temporary, edit, effort, webSearch } = {}) {
   const state = store.get();
   let chat = state.chat;
   try {
@@ -207,6 +216,7 @@ export async function send(text, { target, files = [], project, temporary, edit,
         ...(prefs.temperature != null ? { temperature: prefs.temperature } : {}),
         ...(prefs.maxTokens ? { max_tokens: prefs.maxTokens } : {}),
         ...(effort ? { reasoning_effort: effort } : {}),
+        ...(webSearch ? { web_search: true } : {}),
       };
       chat = await api('/api/chats', { method: 'POST', body: { target, config: modelConfig, project_id: project || undefined, temporary: !!temporary } });
       const title = (text || files[0]?.name || '').split('\n')[0].slice(0, 60);

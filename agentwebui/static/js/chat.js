@@ -56,7 +56,9 @@ export function ChatScreen() {
             <${Composer} key=${chat.id} chat=${chat} target=${chatTarget(chat)} live=${live}
               onTarget=${(t) => switchModel(chat.id, t)} temporary=${chat.temporary}
               effort=${chat.config?.reasoning_effort || ''}
-              onEffort=${(v) => { const config = { ...(chat.config || {}) }; if (v) config.reasoning_effort = v; else delete config.reasoning_effort; updateChat(chat.id, { config }); }} />
+              onEffort=${(v) => { const config = { ...(chat.config || {}) }; if (v) config.reasoning_effort = v; else delete config.reasoning_effort; updateChat(chat.id, { config }); }}
+              webSearch=${!!chat.config?.web_search}
+              onWebSearch=${(v) => { const config = { ...(chat.config || {}) }; if (v) config.web_search = true; else delete config.web_search; updateChat(chat.id, { config }); }} />
             <p class="disclaimer">回复可能有误，重要内容请自行核实。</p>
           </div>
         </div>

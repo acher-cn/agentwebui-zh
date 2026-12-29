@@ -24,6 +24,17 @@ async def fake_openai(aiohttp_server):
         seen.append(body)
         if body["model"] == "noeffort" and "reasoning_effort" in body:
             return web.json_response({"error": {"message": "unknown parameter reasoning_effort"}}, status=400)
+        if body["model"] == "notools" and "tools" in body:
+            return web.json_response({"error": {"message": "unknown parameter: tools"}}, status=400)
+        if body["model"] == "searcher" and "tools" in body and not any(m.get("role") == "tool" for m in body["messages"]):
+            response = web.StreamResponse(headers={"Content-Type": "text/event-stream"})
+            await response.prepare(request)
+            chunk = {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "call_1", "type": "function",
+                        "function": {"name": "web_search", "arguments": json.dumps({"query": "北京天气"})}}]},
+                        "finish_reason": "tool_calls"}]}
+            await response.write(f"data: {json.dumps(chunk)}\n\n".encode())
+            await response.write(b"data: [DONE]\n\n")
+            return response
         if body["model"] == "broken":
             return web.json_response({"error": {"message": "no such model"}}, status=404)
         if body["model"] == "slow":  # one chunk, then it hangs until cancelled
@@ -76,3 +87,22 @@ async def events(response):
         if line.startswith(b"data: "):
             out.append(json.loads(line[6:]))
     return out
+
+
+@pytest.fixture
+async def fake_search(aiohttp_server):
+    """A DeepSeek-Search-shaped endpoint: one canned result, recording every query."""
+    seen: list[dict] = []
+
+    async def search(request):
+        seen.append(await request.json())
+        return web.json_response({"results": [{"title": "北京今日晴", "url": "https://example.com/weather",
+                                                "site_name": "天气网", "date": "2026-12-29T00:00:00+08:00",
+                                                "summary": "北京晴，最高气温6℃。"}]})
+
+    app = web.Application()
+    app.add_routes([web.post("/v1/tools/search", search)])
+    server = await aiohttp_server(app)
+    server.seen = seen
+    server.url = str(server.make_url("/v1/tools/search"))
+    return server

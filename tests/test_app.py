@@ -458,6 +458,9 @@ async def test_a_brand_logo_replaces_the_logo_of_every_theme(settings_for, clien
     assert [(i["sizes"], i.get("purpose", "any"), i["type"]) for i in icons] == [
         ("940x940", "any", "image/png"), ("940x940", "maskable", "image/png")]
     assert icons[0]["src"].startswith("/brand/logo?v=") and f'href="{icons[0]["src"]}"' in page  # apple-touch-icon too
+    # 骨架屏 img 也必须走指纹地址，否则手机拿缓存的旧 logo；加载失败回退内置标志
+    assert f'<img id="boot-logo" src="{icons[0]["src"]}"' in page
+    assert "mark-violet.svg" in page and 'src="/brand/logo"' not in page
     logo_reply = await client.get(icons[0]["src"])
     assert logo_reply.status == 200 and logo_reply.headers["Cache-Control"] == "no-cache"
 

@@ -112,7 +112,7 @@ export function Dialog({ onClose, label, width = 440, top, children, role = 'dia
   const place = top != null ? `top: ${top}px; transform: translateX(-50%);` : 'top: 50%; transform: translate(-50%, -50%);';
   return html`<div class="scrim" onPointerDown=${(e) => e.target === e.currentTarget && onClose()}></div>
     <div ref=${ref} class=${cx('dlg', klass)} role=${role} aria-modal="true" aria-label=${label} onKeyDown=${trap}
-      style=${`position: fixed; left: 50%; ${place} width: min(${width}px, calc(100% - 32px)); z-index: 41; ${style || ''}`}>${children}</div>`;
+      style=${`position: fixed; left: 50%; ${place} width: min(${width}px, calc(100% - 32px)); z-index: 47; ${style || ''}`}>${children}</div>`;
 }
 
 // store.overlay = { type: 'confirm', title, body, action, danger, onConfirm }

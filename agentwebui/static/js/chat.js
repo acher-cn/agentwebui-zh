@@ -105,7 +105,7 @@ function ChatHeader({ chat, live }) {
       <button class=${cx('ib hide-sm', inspector === 'controls' && 'on')} aria-label="对话设置" title="对话设置" onClick=${() => toggleInspector('controls')}><${Icon} name="settings" /></button>
       <button class=${cx('ib hide-sm', inspector === 'context' && 'on')} aria-label="上下文" title="本对话的上下文" onClick=${() => toggleInspector('context')}><${Icon} name="gauge" /></button>
       <button class=${cx('ib hide-sm', inspector === 'files' && 'on')} aria-label="本对话的文件" title="本对话的文件" onClick=${() => toggleInspector('files')}><${Icon} name="attach" /></button>
-      <button class="ib hide-sm" ref=${bell.ref} aria-label="通知" title="通知" onClick=${bell.toggle}><${Icon} name="notification" /></button>
+      <button class="ib" ref=${bell.ref} aria-label="通知" title="通知" onClick=${bell.toggle}><${Icon} name="notification" /></button>
       <span class="hsep hide-sm"></span>
       <button class="btn hide-sm" ref=${exportMenu.ref} aria-haspopup="menu" onClick=${exportMenu.toggle}><${Icon} name="export" size=${15} />导出</button>
       <button class="ib" aria-label="更多操作" ref=${more.ref} aria-haspopup="menu" onClick=${more.toggle}><${Icon} name="more" /></button>

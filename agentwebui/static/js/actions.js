@@ -9,11 +9,11 @@ export async function loadConfig() {
   return config;
 }
 
-// Where each provider runs is checked in the background (#16): read the config again until no provider is checking.
+// Whether each model runs locally is checked in the background: read the config again until the check settles.
 let following = 0;
 export function followChecks(config, tries = 0) {
   clearTimeout(following);
-  if (tries >= 20 || !config?.providers?.some((p) => p.checking)) return;
+  if (tries >= 20 || !config?.models_checking) return;
   following = setTimeout(async () => {
     try {
       const next = await api('/api/config');

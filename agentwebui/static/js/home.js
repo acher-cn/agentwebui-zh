@@ -53,9 +53,9 @@ export function Home() {
               <h1>临时对话</h1><p>不会保存，不进历史记录，离开后就消失。</p>`
             : html`<${BrandLogo} size=${40} />
               <h1>${brand.greeting || `${greeting()}${name ? `, ${name}` : ''}`}</h1>
-              <p>${nothing ? '还没有可用模型。' : '随便问，或者上传文件一起看。'}</p>`}
+              <p>${nothing ? (config.models_error ? '模型暂时拿不到。' : '还没有可用模型。') : '随便问，或者上传文件一起看。'}</p>`}
         </div>
-        ${nothing ? html`<${NoModels} />` : html`
+        ${nothing ? html`<${NoModels} error=${config.models_error} />` : html`
           <${Composer} big target=${target} onTarget=${(t) => { setTarget(t); store.set({ draftTarget: t }); }}
             project=${project} onProject=${pickProject} temporary=${temporary} />
           <div class="starters">${STARTERS.map((s) => html`<button class="chip big" key=${s[1]} onClick=${starter(s)}><${Icon} name=${s[0]} size=${15} />${s[1]}</button>`)}</div>`}
@@ -73,10 +73,11 @@ export function Home() {
   </div>`;
 }
 
-function NoModels() {
+function NoModels({ error }) {
   return html`<div class="no-models">
     <span class="ico" style="width: 44px; height: 44px; border-radius: 12px"><${Icon} name="model" size=${20} /></span>
-    <div><div style="font-size: 16px; font-weight: 600">还没有模型</div>
-      <div style="font-size: 13.5px; color: var(--tx-3); max-width: 420px">请联系管理员添加模型后再来。</div></div>
+    <div><div style="font-size: 16px; font-weight: 600">${error ? '模型暂时拿不到' : '还没有模型'}</div>
+      <div style="font-size: 13.5px; color: var(--tx-3); max-width: 420px">${error
+        ? '稍等一会儿刷新页面再试，还不行就联系管理员。' : '请联系管理员添加模型后再来。'}</div></div>
   </div>`;
 }

@@ -41,14 +41,11 @@ export function Composer({ chat, target, onTarget, project, onProject, temporary
   }, [text]);
   useEffect(() => {
     const fill = (e) => { setText(e.detail); area.current?.focus(); };
-    const attach = (e) => attachFiles(e.detail);
     const browse = () => picker.current?.click();
     window.addEventListener('awl:prefill', fill);
-    window.addEventListener('awl:attach', attach);
     window.addEventListener('awl:upload', browse);
     return () => {
       window.removeEventListener('awl:prefill', fill);
-      window.removeEventListener('awl:attach', attach);
       window.removeEventListener('awl:upload', browse);
     };
   }, []);

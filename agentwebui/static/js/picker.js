@@ -53,7 +53,8 @@ export function ModelPicker({ value, onPick, onClose }) {
           <span class="row-name"><span>${m.name}</span>${m.badge && html`<span class="badge">${m.badge}</span>`}${favs[m.value] && html`<${Icon} name="star" size=${12} style="fill: var(--warn); color: var(--warn)" />`}</span>
           <span class="row-check">${m.value === value && html`<${Icon} name="check" />`}</span>
         </button>`)}
-        ${visible.length === 0 && html`<div class="picker-empty">${needle ? html`没有模型匹配“${q}”。` : '还没有模型。'}</div>`}
+        ${visible.length === 0 && html`<div class="picker-empty">${needle ? html`没有模型匹配“${q}”。`
+          : config.models_error ? '模型暂时拿不到，稍后再试。' : '还没有模型。'}</div>`}
       </div>
       <div class="picker-foot">
         <span><span class="kbd">↑↓</span>移动</span><span><span class="kbd">↵</span>使用</span><span class="hide-sm"><span class="kbd">⌘↵</span>设为新对话默认</span>

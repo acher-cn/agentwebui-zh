@@ -32,7 +32,7 @@ export function ProjectDialog({ project, moveChat, onClose }) {
       <p>项目里的对话会使用项目设定的模型和指令。</p></div></div>
     <div class="db">
       <div class="f"><label for="pj-name">名称</label><input id="pj-name" class="inp" value=${name} onInput=${(e) => setName(e.target.value)} data-autofocus placeholder="网站改版" /></div>
-      ${!config?.lock_folder && html`<div class="f"><label for="pj-folder">项目文件夹</label>
+      ${html`<div class="f"><label for="pj-folder">项目文件夹</label>
         <div style="display: flex; gap: 8px"><input id="pj-folder" class="inp mono" value=${folder} onInput=${(e) => setFolder(e.target.value)} />
           ${config?.roots?.length > 0 && html`<button class="btn" onClick=${browse}>浏览…</button>`}</div>
         <small>可在侧栏从项目打开这个文件夹。可不填。</small></div>`}

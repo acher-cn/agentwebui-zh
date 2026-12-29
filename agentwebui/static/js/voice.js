@@ -37,7 +37,7 @@ export function useDictation(onText) {
     r.onerror = (e) => {
       reset();
       if (e.error === 'not-allowed' || e.error === 'service-not-allowed') toast('麦克风已被阻止。请在浏览器地址栏允许使用后重试。');
-      else if (e.error !== 'no-speech' && e.error !== 'aborted') toast(`听写已停止：${e.error}。`);
+      else if (e.error !== 'no-speech' && e.error !== 'aborted') toast(e.error === 'network' ? '听写已停止：网络连不上识别服务。' : '听写已停止，请再试一次。');
     };
     r.onend = reset;
     try { r.start(); rec.current = r; setListening(true); } catch { reset(); }

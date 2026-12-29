@@ -17,7 +17,7 @@ export function Palette({ onClose }) {
     const timer = setTimeout(() => api(`/api/search?q=${encodeURIComponent(needle)}`).then(setFound).catch(() => setFound(null)), 150);
     return () => clearTimeout(timer);
   }, [q]);
-  const light = ['light', 'paper'].includes(prefs.theme);
+  const light = document.documentElement.classList.contains('light') || document.documentElement.classList.contains('paper');
   const n = q.trim().toLowerCase();
   const actions = [
     { label: '新建对话', keys: `${mod}N`, icon: 'plus', run: () => newChat() },

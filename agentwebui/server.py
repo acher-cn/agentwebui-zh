@@ -282,6 +282,15 @@ async def index(request: web.Request) -> web.Response:
         # Icon URLs carry a fingerprint of the configured logo, so changing BRAND_LOGO
         # changes the address and phones fetch the new home-screen icon instead of the old.
         page = page.replace('href="/brand/logo"', f'href="{_logo_url(settings)}"')
+        # The boot skeleton's <img> needs the fingerprinted address too: left as
+        # plain /brand/logo it serves the phone's cached copy of the old logo.
+        # If the custom logo fails to load, fall back to the built-in mark.
+        fallback = f"/assets/{request.app[ASSETS]}/brand/mark-violet.svg"
+        page = page.replace(
+            '<img id="boot-logo" src="/brand/logo"',
+            f'<img id="boot-logo" src="{_logo_url(settings)}" '
+            f'onerror="this.onerror=null;this.src=\'{fallback}\'"')
+        page = page.replace(' onerror="this.hidden=true">', '>')
     page = page.replace('"/assets/', f'"/assets/{request.app[ASSETS]}/')
     return web.Response(text=page, content_type="text/html", headers={"Cache-Control": "no-cache"})
 

@@ -10,7 +10,15 @@ function safeUrl(url, image = false) {
   return null;
 }
 
-function inline(text) {
+function citation(source) {
+  const url = safeUrl(String(source.url || ''));
+  if (!url) return `[${source.n}]`;
+  const site = esc(String(source.site || '来源'));
+  const title = esc(`${source.site || '来源'} · ${source.title || ''}`.trim());
+  return `<a class="cite" href="${url}" target="_blank" rel="noopener noreferrer" title="${title}" aria-label="来源 ${source.n}：${esc(String(source.title || source.site || ''))}"><span class="cite-site">${site}</span><span class="cite-n">${source.n}</span></a>`;
+}
+
+function inline(text, citations = []) {
   const codes = [];
   let s = text.replace(/(`+)([\s\S]*?[^`])\1(?!`)/g, (_, __, code) => {
     codes.push(`<code>${esc(code.trim() ? code.replace(/^ (.*) $/, '$1') : code)}</code>`);
@@ -32,27 +40,34 @@ function inline(text) {
     (_, p1, a, p2, b) => `${p1 ?? p2 ?? ''}<em>${a ?? b}</em>`);
   s = s.replace(/~~([^~]+)~~/g, '<del>$1</del>');
   s = s.replace(/\$\$([^$]+)\$\$|\\\((.+?)\\\)/g, (_, a, b) => `<code class="math">${a || b}</code>`);
+  if (citations.length) {
+    const byNumber = new Map(citations.map((source) => [Number(source.n), source]));
+    s = s.replace(/(?:\[\^?|【)(\d+(?:\s*[,，]\s*\d+)*)(?:\](?!\()|】)/g, (m, group) => {
+      const numbers = group.split(/\s*[,，]\s*/).map(Number);
+      return numbers.every((n) => byNumber.has(n)) ? numbers.map((n) => citation(byNumber.get(n))).join('') : m;
+    });
+  }
   return s.replace(/\u0000(\d+)\u0000/g, (_, i) => codes[+i]);
 }
 
-function table(lines) {
+function table(lines, citations) {
   const cells = (line) => line.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
   const head = cells(lines[0]);
   const align = cells(lines[1]).map((c) => (c.endsWith(':') ? (c.startsWith(':') ? 'center' : 'right') : ''));
-  const th = head.map((c, i) => `<th${align[i] ? ` style="text-align:${align[i]}"` : ''}>${inline(c)}</th>`).join('');
+  const th = head.map((c, i) => `<th${align[i] ? ` style="text-align:${align[i]}"` : ''}>${inline(c, citations)}</th>`).join('');
   const rows = lines.slice(2).map((l) => `<tr>${cells(l).map((c, i) =>
-    `<td${align[i] ? ` style="text-align:${align[i]}"` : ''}>${inline(c)}</td>`).join('')}</tr>`).join('');
+    `<td${align[i] ? ` style="text-align:${align[i]}"` : ''}>${inline(c, citations)}</td>`).join('')}</tr>`).join('');
   return `<div class="tablewrap"><table><thead><tr>${th}</tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
-function list(lines) {
+function list(lines, citations) {
   // Items start with -, *, + or 1. ; deeper indentation nests one level per two spaces.
   const out = [];
   const stack = [];
   for (const line of lines) {
     const m = line.match(/^(\s*)([-*+]|\d+[.)])\s+(.*)$/);
     if (!m) {
-      if (out.length) out[out.length - 1] = out[out.length - 1].replace(/<\/li>$/, ` ${inline(line.trim())}</li>`);
+      if (out.length) out[out.length - 1] = out[out.length - 1].replace(/<\/li>$/, ` ${inline(line.trim(), citations)}</li>`);
       continue;
     }
     const depth = Math.floor(m[1].replace(/\t/g, '  ').length / 2);
@@ -66,18 +81,18 @@ function list(lines) {
     let body = m[3];
     const task = body.match(/^\[([ xX])\]\s+(.*)$/);
     if (task) body = `${task[1] === ' ' ? '☐' : '☑'} ${task[2]}`;
-    out.push(`<li>${inline(body)}</li>`);
+    out.push(`<li>${inline(body, citations)}</li>`);
   }
   while (stack.length) out.push(`</${stack.pop()}>`);
   return out.join('');
 }
 
 // -> [{ type: 'html', html } | { type: 'code', lang, info, code, open }]. `resolve` maps a local path to a URL.
-export function parse(source) {
-  return parseBlocks(source);
+export function parse(source, citations = []) {
+  return parseBlocks(source, citations);
 }
 
-function parseBlocks(source) {
+function parseBlocks(source, citations = []) {
   const lines = String(source || '').replace(/\r\n?/g, '\n').split('\n');
   const blocks = [];
   let buf = [];
@@ -100,7 +115,7 @@ function parseBlocks(source) {
     const heading = line.match(/^(#{1,6})\s+(.*?)\s*#*\s*$/);
     if (heading) {
       const level = Math.min(heading[1].length + 1, 4);
-      buf.push(`<h${level}>${inline(heading[2])}</h${level}>`);
+      buf.push(`<h${level}>${inline(heading[2], citations)}</h${level}>`);
       i++;
       continue;
     }
@@ -108,13 +123,13 @@ function parseBlocks(source) {
     if (/^\s*>/.test(line)) {
       const quote = [];
       while (i < lines.length && /^\s*>/.test(lines[i])) quote.push(lines[i++].replace(/^\s*>\s?/, ''));
-      buf.push(`<blockquote>${parseBlocks(quote.join('\n')).map((b) => (b.type === 'html' ? b.html : `<pre><code>${esc(b.code)}</code></pre>`)).join('')}</blockquote>`);
+      buf.push(`<blockquote>${parseBlocks(quote.join('\n'), citations).map((b) => (b.type === 'html' ? b.html : `<pre><code>${esc(b.code)}</code></pre>`)).join('')}</blockquote>`);
       continue;
     }
     if (line.includes('|') && i + 1 < lines.length && /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(lines[i + 1])) {
       const rows = [];
       while (i < lines.length && lines[i].includes('|') && lines[i].trim()) rows.push(lines[i++]);
-      buf.push(table(rows));
+      buf.push(table(rows, citations));
       continue;
     }
     if (/^\s*([-*+]|\d+[.)])\s+/.test(line)) {
@@ -123,13 +138,13 @@ function parseBlocks(source) {
         if (!/^\s*([-*+]|\d+[.)])\s+/.test(lines[i]) && !/^\s{2,}/.test(lines[i]) && items.length && /^\S/.test(lines[i])) break;
         items.push(lines[i++]);
       }
-      buf.push(list(items));
+      buf.push(list(items, citations));
       continue;
     }
     const para = [];
     while (i < lines.length && lines[i].trim() && !/^\s*(```|~~~|#{1,6}\s|>|([-*+]|\d+[.)])\s+)/.test(lines[i])) para.push(lines[i++]);
     if (!para.length) para.push(lines[i++]);
-    buf.push(`<p>${para.map(inline).join('<br>')}</p>`);
+    buf.push(`<p>${para.map((line) => inline(line, citations)).join('<br>')}</p>`);
   }
   flush();
   return blocks;

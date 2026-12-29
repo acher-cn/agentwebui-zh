@@ -87,6 +87,7 @@ export function Reply({ chat, message, live, last }) {
   const parts = live ? live.parts : (message.parts.length ? message.parts : [{ type: 'text', text: message.content }]);
   const meta = message?.meta || {};
   const running = !!live?.running;
+  const citations = useMemo(() => parts.flatMap((part) => part.type === 'search' && part.sources ? part.sources : []), [parts]);
   const error = live ? live.error : meta.error;
   const stopped = !live && meta.stop_reason === 'cancelled';
   const cutOff = !live && meta.finish === 'length';
@@ -95,7 +96,7 @@ export function Reply({ chat, message, live, last }) {
     <div class="msg-body">
       ${groupSteps(parts).map((item) => {
         const render = ({ part, i }) => html`<${Part} key=${`${part.type}-${part.id || i}`} part=${part} chat=${chat} live=${running} last=${last && !live}
-          lastPart=${i === parts.length - 1} />`;
+          lastPart=${i === parts.length - 1} citations=${citations} />`;
         return item.steps ? html`<${Steps} key=${`steps-${item.steps[0].i}`} steps=${item.steps} render=${render} />` : render(item);
       })}
       ${running && html`<${Working} parts=${parts} chat=${chat} live=${live} />`}
@@ -133,9 +134,9 @@ function Steps({ steps, render }) {
   </div>`;
 }
 
-function Part({ part, chat, live, last, lastPart }) {
+function Part({ part, chat, live, last, lastPart, citations }) {
   switch (part.type) {
-    case 'text': return html`<${Markdown} text=${part.text} streaming=${live && lastPart} chat=${chat} open=${last && lastPart} />`;
+    case 'text': return html`<${Markdown} text=${part.text} streaming=${live && lastPart} chat=${chat} open=${last && lastPart} citations=${citations} />`;
     case 'thought': return html`<${Reasoning} part=${part} live=${live && lastPart} />`;
     case 'search': return html`<${SearchPart} part=${part} />`;
     case 'notice': return html`<div class="nt info"><${Icon} name="info" /><div><b>${part.text}</b></div></div>`;
@@ -145,8 +146,8 @@ function Part({ part, chat, live, last, lastPart }) {
   }
 }
 
-export function Markdown({ text, streaming, chat, open }) {
-  const blocks = useMemo(() => parse(text), [text, chat?.id]);
+export function Markdown({ text, streaming, chat, open, citations = [] }) {
+  const blocks = useMemo(() => parse(text, citations), [text, chat?.id, citations]);
   const onClick = (e) => {
     const img = e.target.closest('img[data-zoom]');
     if (img) store.set({ overlay: { type: 'image', src: img.src, alt: img.alt } });
@@ -326,7 +327,7 @@ function SearchPart({ part }) {
   return html`<div class="sources">
     <div class="sources-head"><${Icon} name="globe" size=${14} />来源</div>
     <div class="source-cards">
-      ${part.sources.map((source) => html`<a class="source-card" key=${source.n} href=${source.url} target="_blank" rel="noopener noreferrer"
+      ${part.sources.map((source) => html`<a class="source-card" key=${source.n} data-source-n=${source.n} href=${source.url} target="_blank" rel="noopener noreferrer"
         title=${source.title}>
         <span class="source-top"><span class="source-site">${source.site}</span><span class="source-n">${source.n}</span></span>
         <span class="source-title">${source.title}</span>

@@ -74,3 +74,41 @@ async def test_leaving_and_reopening_a_chat_that_is_still_running(page):
 async def test_home_notification_button_opens_notification_settings(page):
     await page.click(".home-header [aria-label='通知']")
     await page.wait_for_function("() => location.hash === '#/settings/notifications'")
+
+
+async def test_citation_markers_become_source_pills(page):
+    html = await page.evaluate("""async () => {
+      const { parse } = await import('/assets/js/markdown.js');
+      const sources = [
+        { n: 3, site: '天气网', title: '北京今日晴', url: 'https://example.com/a' },
+        { n: 4, site: '中央气象台', title: '北京天气预报', url: 'https://example.com/b' },
+      ];
+      return parse('晴转多云。[3][4] 未知 [9]，代码 `[3]`。', sources)[0].html;
+    }""")
+    assert html.count('class="cite"') == 2
+    assert '天气网' in html and '中央气象台' in html
+    assert '[3][4]' not in html and '[9]' in html and '<code>[3]</code>' in html
+
+
+
+async def test_phone_sidebar_row_switches_on_first_tap(page):
+    first, second = await new_chat(page), await new_chat(page)
+    phone = await page.context.browser.new_page(
+        viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
+    await phone.goto(page.url.split('#')[0])
+    await phone.wait_for_selector("#composer")
+    await show(phone, first)
+    await phone.tap("[aria-label='打开菜单']")
+    await phone.wait_for_selector(".side.drawer .row-more")
+    opacity = await phone.eval_on_selector(".side.drawer .row-more", "el => getComputedStyle(el).opacity")
+    assert float(opacity) > 0
+    # The … button opens its menu without switching chats.
+    await phone.tap(f".side.drawer a[href='#/c/{second}'] + .row-more")
+    await phone.wait_for_selector("[role='menu']")
+    assert await phone.evaluate("() => location.hash") == f"#/c/{first}"
+    await phone.keyboard.press("Escape")
+    # One tap on the row itself switches and closes the drawer.
+    await phone.tap(f".side.drawer a[href='#/c/{second}']")
+    await phone.wait_for_function(f"() => location.hash === '#/c/{second}'")
+    await phone.wait_for_selector(".side.drawer", state="detached")
+    await phone.close()

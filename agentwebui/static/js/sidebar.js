@@ -77,7 +77,7 @@ function ProjectRow({ project, open, count, onToggle, onNew }) {
     <button class="nav" aria-expanded=${open} onClick=${onToggle} title=${project.folder || project.name}>
       <${Icon} name="chevron-right" size=${14} class="chev" style=${open ? 'transform: rotate(90deg)' : ''} />
       <${Icon} name="layers" size=${15} /><span class="t">${project.name}</span>${count > 0 && html`<span class="count">${count}</span>`}</button>
-    <button class="row-more" ref=${menu.ref} aria-label=${`${project.name} 的操作`} aria-haspopup="menu" onClick=${menu.toggle}><${Icon} name="more" size=${14} /></button>
+    <button class="row-more" ref=${menu.ref} aria-label=${`${project.name} 的操作`} aria-haspopup="menu" onClick=${(e) => { e.stopPropagation(); menu.toggle(); }}><${Icon} name="more" size=${14} /></button>
     ${menu.open && html`<${Menu} anchor=${menu.ref} onClose=${menu.close} label="项目操作" width=${210}>
       <${MenuItem} icon="new-chat" onClick=${onNew}>在项目中新建对话<//>
       ${project.folder && store.get().config?.roots?.length > 0 && html`<${MenuItem} icon="folder-open" onClick=${() => navigate(`#/files?path=${encodeURIComponent(project.folder)}`)}>打开项目文件夹<//>`}
@@ -114,7 +114,7 @@ function ChatRow({ chat, on, live, go }) {
       ${running && html`<span class="dot" title="正在回复" style="background: var(--ac-tx)"></span>`}
     </a>
     <button class="row-more" ref=${menu.ref} aria-label=${`${chat.title || '新对话'} 的操作`} aria-haspopup="menu"
-      aria-expanded=${menu.open} onClick=${menu.toggle}><${Icon} name="more" size=${14} /></button>
+      aria-expanded=${menu.open} onClick=${(e) => { e.stopPropagation(); menu.toggle(); }}><${Icon} name="more" size=${14} /></button>
     ${menu.open && html`<${Menu} anchor=${menu.ref} onClose=${menu.close} label="对话操作" width=${210}>
       <${MenuItem} icon="edit" onClick=${() => { setDraft(chat.title || ''); setRenaming(true); }}>重命名<//>
       <${MenuItem} icon="pin" onClick=${() => pinChat(chat.id, !chat.pinned)}>${chat.pinned ? '取消置顶' : '置顶'}<//>

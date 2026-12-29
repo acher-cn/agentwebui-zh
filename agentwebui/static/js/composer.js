@@ -21,6 +21,20 @@ export function TargetButton({ value, onClick, big }) {
 export const EFFORTS = [['', '自动', '由模型决定'], ['low', '低', '回答更快'], ['medium', '中', '均衡'], ['high', '高', '想得更久']];
 export const effortLabel = (v) => (EFFORTS.find(([id]) => id === (v || '')) || EFFORTS[0])[1];
 
+// Phone width, after ChatGPT: the bar keeps only +, the model, the mic and
+// send/voice; search, thinking effort and project move into the + menu so
+// the model name never truncates.
+const narrowQuery = matchMedia('(max-width: 640px)');
+function useNarrow() {
+  const [narrow, setNarrow] = useState(narrowQuery.matches);
+  useEffect(() => {
+    const on = (e) => setNarrow(e.matches);
+    narrowQuery.addEventListener('change', on);
+    return () => narrowQuery.removeEventListener('change', on);
+  }, []);
+  return narrow;
+}
+
 export function Composer({ chat, target, onTarget, project, onProject, temporary, big = false, live, effort, onEffort, webSearch, onWebSearch }) {
   const { config, prefs, projects } = useStore((s) => ({ config: s.config, prefs: s.chatPrefs, projects: s.projects }));
   const [text, setText] = useState(() => (chat ? drafts.get(chat.id).text : store.get().draftText || ''));
@@ -34,6 +48,7 @@ export function Composer({ chat, target, onTarget, project, onProject, temporary
   const projectMenu = useToggle();
   const effortMenu = useToggle();
   const running = !!live?.running;
+  const narrow = useNarrow();
   const info = describeTarget(target);
   const dictation = useDictation((words) => setText((t) => `${t}${t && !/\s$/.test(t) ? ' ' : ''}${words}`));
 
@@ -123,21 +138,21 @@ export function Composer({ chat, target, onTarget, project, onProject, temporary
       onInput=${(e) => setText(e.target.value)} onKeyDown=${onKey} onPaste=${onPaste}></textarea>
     ${dictation.interim && html`<div class="interim">${dictation.interim}</div>`}
     <div class="composer-bar">
-      <button class=${cx('ib attach', plus.open && 'on')} ref=${plus.ref} aria-label="添加文件等" title="添加文件等" aria-haspopup="menu" aria-expanded=${plus.open} onClick=${plus.toggle}><${Icon} name="plus" /></button>
+      <button class=${cx('ib attach', plus.open && 'on', narrow && (webSearch || effort) && 'has-tool')} ref=${plus.ref} aria-label="添加文件等" title="添加文件等" aria-haspopup="menu" aria-expanded=${plus.open} onClick=${plus.toggle}><${Icon} name="plus" /></button>
       <input type="file" multiple hidden ref=${picker} onChange=${(e) => { attachFiles([...e.target.files]); e.target.value = ''; }} />
       <input type="file" accept="image/*" capture="environment" multiple hidden ref=${photos} onChange=${(e) => { attachFiles([...e.target.files]); e.target.value = ''; }} />
-      ${big && !temporary && html`<button class=${cx('chip', currentProject && 'on')} ref=${projectMenu.ref} aria-haspopup="menu" onClick=${projectMenu.toggle}>
+      ${big && !temporary && !narrow && html`<button class=${cx('chip', currentProject && 'on')} ref=${projectMenu.ref} aria-haspopup="menu" onClick=${projectMenu.toggle}>
         <${Icon} name="layers" size=${14} /><span class="proj-name">${currentProject ? currentProject.name : '无项目'}</span></button>`}
       ${temporary && html`<span class="chip on" title="不会保存，离开后消失"><${Icon} name="temporary" size=${14} />临时</span>`}
       <span style="flex: 1"></span>
       <${TargetButton} value=${target} big=${big} onClick=${pickTarget} />
-      ${config?.web_search && html`<button class=${cx('target-btn search-btn', webSearch && 'on')} aria-pressed=${!!webSearch}
+      ${!narrow && config?.web_search && html`<button class=${cx('target-btn search-btn', webSearch && 'on')} aria-pressed=${!!webSearch}
         title=${webSearch ? '联网搜索已开启' : '开启联网搜索'} aria-label="联网搜索" onClick=${() => onWebSearch?.(!webSearch)}>
         <${Icon} name="globe" size=${15} /><span class="tname">联网搜索</span></button>`}
-      <button class=${cx('target-btn effort-btn', effort && 'on')} ref=${effortMenu.ref} aria-haspopup="menu" aria-expanded=${effortMenu.open}
+      ${!narrow && html`<button class=${cx('target-btn effort-btn', effort && 'on')} ref=${effortMenu.ref} aria-haspopup="menu" aria-expanded=${effortMenu.open}
         title="思考强度" aria-label=${`思考强度：${effortLabel(effort)}`} onClick=${effortMenu.toggle}>
         <${Icon} name="gauge" size=${15} /><span class="tname">${effortLabel(effort)}</span>
-        <${Icon} name="chevron-down" size=${14} style="color: var(--tx-3)" /></button>
+        <${Icon} name="chevron-down" size=${14} style="color: var(--tx-3)" /></button>`}
       ${canDictate && html`<button class=${cx('ib', dictation.listening && 'rec')} aria-label=${dictation.listening ? '停止语音输入' : '语音输入'} aria-pressed=${dictation.listening}
         title=${dictation.listening ? '停止语音输入' : '语音输入'} style="width: 30px; height: 30px" onClick=${dictation.toggle}><${Icon} name="mic" /></button>`}
       ${canDictate && !text.trim() && !files.length && !running && target && html`<button class="round-send voice-btn" aria-label="语音模式" title="语音模式" onClick=${startVoice}
@@ -147,10 +162,20 @@ export function Composer({ chat, target, onTarget, project, onProject, temporary
         : (text.trim() || files.length || !canDictate || !target) && html`<button class="round-send" aria-label="发送" title="发送  ↵" disabled=${(!text.trim() && !files.length) || !target || busy.length > 0} onClick=${submit}
             style=${big ? 'width: 34px; height: 34px' : ''}><${Icon} name="send" /></button>`}
     </div>
-    ${plus.open && html`<${Menu} anchor=${plus.ref} onClose=${plus.close} label="添加" width=${230}>
+    ${plus.open && html`<${Menu} anchor=${plus.ref} onClose=${plus.close} label="添加" width=${narrow ? 260 : 230}>
       <${MenuItem} icon="upload" onClick=${() => picker.current?.click()}>上传文件<//>
       <${MenuItem} icon="camera" onClick=${() => photos.current?.click()}>添加照片<//>
       ${roots.length > 0 && html`<${MenuItem} icon="folder-open" onClick=${() => store.set({ overlay: { type: 'files', mode: 'files', start: '', onPick: attachPaths } })}>从文件中选择<//>`}
+      ${narrow && config?.web_search && html`<${MenuSep} />
+        <${MenuItem} icon="globe" toggle keepOpen checked=${!!webSearch} onClick=${() => onWebSearch?.(!webSearch)}>联网搜索<//>`}
+      ${narrow && html`<${MenuSep} /><${MenuHead}>思考强度<//>
+        ${EFFORTS.map(([id, label, desc]) => html`<${MenuItem} key=${id || 'auto'} radio keepOpen checked=${(effort || '') === id} desc=${desc}
+          onClick=${() => onEffort?.(id)}>${label}<//>`)}`}
+      ${narrow && big && !temporary && html`<${MenuSep} /><${MenuHead}>项目<//>
+        <${MenuItem} radio keepOpen checked=${!currentProject} onClick=${() => onProject?.(null)}>无项目<//>
+        ${projects.map((p) => html`<${MenuItem} key=${p.id} radio keepOpen checked=${currentProject?.id === p.id}
+          desc=${p.folder ? basename(p.folder) : undefined} onClick=${() => onProject?.(p.id)}>${p.name}<//>`)}
+        <${MenuItem} icon="plus" onClick=${() => store.set({ overlay: { type: 'project' } })}>新建项目…<//>`}
       ${canDictate && html`<${MenuSep} /><${MenuItem} icon="waveform" onClick=${startVoice}>语音模式<//>`}
     <//>`}
     ${effortMenu.open && html`<${Menu} anchor=${effortMenu.ref} onClose=${effortMenu.close} label="思考强度" width=${220} align="end">

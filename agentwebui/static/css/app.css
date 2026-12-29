@@ -532,6 +532,17 @@ a.crumb-root:hover { background: var(--bg-hover); color: var(--tx); }
 .effort-btn { flex: none; padding: 0 6px 0 8px; }
 .effort-btn.on { color: var(--ac-tx); background: var(--ac-soft); }
 @media (max-width: 480px) { .composer.big .proj-name { display: none; } .composer.big .chip { padding: 0 9px; } .effort-btn svg:first-child { display: none; } .composer-bar { gap: 4px; } }
+/* Phone composer, after ChatGPT: only +, model, mic, send/voice in the bar
+   (search/effort/project live in the + menu, see composer.js), so the model
+   name shows in full. A dot on + marks an active tool inside the menu. */
+@media (max-width: 640px) {
+  .composer-bar { gap: 4px; }
+  .composer-bar .target-btn { flex: none; max-width: none; }
+  .composer-bar .target-btn .tname { overflow: visible; text-overflow: clip; }
+  .composer .attach { position: relative; }
+  .composer .attach.has-tool::after { content: ''; position: absolute; top: 5px; right: 5px; width: 7px; height: 7px;
+    border-radius: 50%; background: var(--ac); }
+}
 
 /* Web search, after ChatGPT: a quiet toggle, a searching line, small source cards with citation numbers. */
 .search-btn { flex: none; padding: 0 8px; border-radius: 999px; }

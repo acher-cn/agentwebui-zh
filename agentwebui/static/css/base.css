@@ -9,12 +9,17 @@ html, body, #root { height: 100%; margin: 0; }
    its scrolling ancestor, and the chat/home/settings scrollers are inner
    divs, so a body-only rule never joins the intersection and iOS Safari
    double-tap zoom leaks through. Horizontal scrollers (code blocks, tables,
-   file view) get pan-x too — still no pinch-zoom. Sliders keep every touch.
+   file view, search source cards) get pan-x too — still no pinch-zoom.
+   Their descendants need it as well: the intersection starts at the touch
+   target, so a card/code element left at pan-y alone kills the sideways
+   swipe before it reaches the scroller. Sliders keep every touch.
    iOS gesture events and double-tap are also blocked in main.js. */
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 @media (any-pointer: coarse) {
   * { touch-action: pan-y; }
-  .prose .tablewrap, .codeblock pre, .fm-crumbs, .fm-scroll, .fm-code textarea, .lb-body { touch-action: pan-x pan-y; }
+  .prose .tablewrap, .prose .tablewrap *, .codeblock pre, .codeblock pre *,
+  .fm-crumbs, .fm-crumbs *, .fm-scroll, .fm-scroll *, .fm-code textarea,
+  .lb-body, .lb-body *, .source-cards, .source-cards * { touch-action: pan-x pan-y; }
   input[type="range"] { touch-action: none; }
 }
 .app {
@@ -111,6 +116,10 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .mi .i { color: var(--tx-3); }
 .mi .k { margin-left: auto; font-size: 12px; color: var(--tx-3); }
 .mi.bad, .mi.bad .i { color: var(--bad); }
+.mi .switch { flex: none; width: 34px; height: 20px; border-radius: 999px; background: var(--bg-active); padding: 2px; transition: background 140ms; }
+.mi .switch span { display: block; width: 16px; height: 16px; border-radius: 50%; background: var(--tx-3); transition: transform 140ms, background 140ms; }
+.mi .switch.on { background: var(--ac); }
+.mi .switch.on span { transform: translateX(14px); background: var(--on-ac); }
 .msep { height: 1px; background: var(--line); margin: 4px 6px; }
 .mh { font-size: 11.5px; font-weight: 500; color: var(--tx-3); padding: 8px 8px 4px; }
 

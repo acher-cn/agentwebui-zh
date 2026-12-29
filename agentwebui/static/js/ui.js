@@ -68,17 +68,18 @@ export function Menu({ anchor, onClose, children, width, align = 'start', label,
     style=${`position: fixed; ${at} ${width ? `width: ${width}px;` : ''} ${style || ''}`}>${children}</div>`;
 }
 
-export function MenuItem({ icon, children, onClick, keys, danger, checked, radio, desc, disabled }) {
-  const role = radio ? 'menuitemradio' : 'menuitem';
-  return html`<button class=${cx('mi', danger && 'bad')} role=${role} aria-checked=${radio ? String(!!checked) : undefined}
-    data-close="1" disabled=${disabled} onClick=${onClick}
+export function MenuItem({ icon, children, onClick, keys, danger, checked, radio, desc, disabled, toggle, keepOpen }) {
+  const role = toggle ? 'menuitemcheckbox' : radio ? 'menuitemradio' : 'menuitem';
+  return html`<button class=${cx('mi', danger && 'bad')} role=${role} aria-checked=${radio || toggle ? String(!!checked) : undefined}
+    data-close=${keepOpen ? undefined : '1'} disabled=${disabled} onClick=${onClick}
     style=${desc ? 'height: auto; padding: 7px 8px; align-items: flex-start' : ''}>
     ${icon && html`<${Icon} name=${icon} />`}
     ${desc
       ? html`<span style="display: flex; flex-direction: column; flex: 1; min-width: 0"><span>${children}</span><span style="font-size: 12px; color: var(--tx-3)">${desc}</span></span>`
       : html`<span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">${children}</span>`}
     ${keys && html`<span class="k">${keys}</span>`}
-    ${checked && !radio && html`<${Icon} name="check" style="color: var(--ac-tx)" />`}
+    ${toggle && html`<span class=${cx('switch', checked && 'on')} aria-hidden="true"><span></span></span>`}
+    ${checked && !radio && !toggle && html`<${Icon} name="check" style="color: var(--ac-tx)" />`}
     ${radio && checked && html`<${Icon} name="check" style="color: var(--ac-tx)" />`}
   </button>`;
 }

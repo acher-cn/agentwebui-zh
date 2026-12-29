@@ -29,13 +29,13 @@ def main(argv: list[str] | None = None) -> int:
         print("用法：agentwebui [backup [文件]]", file=sys.stderr)
         return 2
     log = logging.getLogger("agentwebui")
-    log.info("%d model provider(s), %d agent(s); data in %s", len(settings.providers), len(settings.agents),
+    log.info("模型服务商 %d 个，智能体 %d 个；数据目录 %s", len(settings.providers), len(settings.agents),
              settings.data_dir.resolve())
     if not settings.providers and not settings.agents:
-        log.warning("nothing to chat with yet: add a PROVIDER_* or AGENT_* entry to .env (see .env.example)")
+        log.warning("还没有可聊天的模型或智能体：请在 .env 里添加 PROVIDER_* 或 AGENT_*（见 .env.example）")
     host = f"[{settings.host}]" if ":" in settings.host else settings.host
     web.run_app(create_app(settings), host=settings.host, port=settings.port, access_log=None,
-                print=lambda _: log.info("open http://%s:%d", host, settings.port))
+                print=lambda _: log.info("打开 http://%s:%d", host, settings.port))
     return 0
 
 

@@ -261,7 +261,7 @@ function Controls({ chat }) {
         <button class="btn btn-g btn-sm" onClick=${() => { setTemperature(null); setMaxTokens(null); save({ temperature: null, max_tokens: null }); }}>全部重置</button></div>
       <label class="range"><span>温度<span class="mono">${temperature == null ? '模型默认' : temperature.toFixed(1)}</span></span>
         <input type="range" min="0" max="2" step="0.1" value=${temperature ?? 0.7} onInput=${(e) => { const v = +e.target.value; setTemperature(v); save({ temperature: v }); }} /></label>
-      <label class="range"><span>回复长度上限<span class="mono">${maxTokens ? `${maxTokens.toLocaleString()} tokens` : '自动'}</span></span>
+      <label class="range"><span>回复长度上限<span class="mono">${maxTokens ? `${maxTokens.toLocaleString('zh-CN')} tokens` : '自动'}</span></span>
         <input type="range" min="0" max=${LENGTHS.length - 1} step="1" value=${lengthAt} onInput=${(e) => { const v = LENGTHS[+e.target.value]; setMaxTokens(v); save({ max_tokens: v }); }} /></label>
       <p style="margin: 0; font-size: 12.5px; color: var(--tx-3)">温度越低，回答越稳定。长度保持自动即可，除非回复总是被截断。</p>
     </div>`;

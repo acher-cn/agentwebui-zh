@@ -9,7 +9,7 @@ export const canDictate = !!Recognition;
 export const canSpeak = 'speechSynthesis' in window;
 
 const prefs = () => store.get().chatPrefs || {};
-const language = () => prefs().voiceLang || navigator.language || 'en-US';
+const language = () => prefs().voiceLang || navigator.language || 'zh-CN';
 
 // Dictation into the message box: words appear as they are spoken; grey ones may still change.
 export function useDictation(onText) {

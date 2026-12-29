@@ -203,7 +203,7 @@ class Turn:
         tool = next((p for p in self.parts if p.get("type") == "tool" and p["id"] == tool_call.get("toolCallId")), {})
         part = self._add({
             "type": "permission", "id": question_id, "state": "waiting",
-            "title": str(tool_call.get("title") or tool.get("title") or "The agent wants to act"),
+            "title": str(tool_call.get("title") or tool.get("title") or "智能体请求执行操作"),
             "kind": str(tool_call.get("kind") or tool.get("kind") or ""),
             "input": summarize(tool_call["rawInput"], WHOLE_INPUT) if "rawInput" in tool_call
             else self._inputs.get(str(tool_call.get("toolCallId")), ""),

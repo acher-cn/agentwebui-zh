@@ -14,6 +14,7 @@ const ICONS = { md: 'file-text', txt: 'file-text', py: 'workspace', js: 'workspa
   css: 'workspace', html: 'workspace', sh: 'terminal', png: 'image', jpg: 'image', jpeg: 'image', gif: 'image', svg: 'image', webp: 'image' };
 const iconFor = (entry) => (entry.dir ? 'folder' : ICONS[entry.name.split('.').pop().toLowerCase()] || 'file');
 const STATUS = { modified: 'M', added: 'A', deleted: 'D', renamed: 'R', untracked: 'U', conflict: '!' };
+const STATUS_LABEL = { modified: '已修改', added: '已新增', deleted: '已删除', renamed: '已重命名', untracked: '未跟踪', conflict: '有冲突' };
 
 export function FilesScreen() {
   const route = useStore((s) => s.route);
@@ -125,7 +126,7 @@ export function FilesScreen() {
         <div class="fm-view-head">
           <button class="ib phone-only" aria-label="返回文件夹" onClick=${() => go(folder)}><${Icon} name="chevron-left" /></button>
           <${Icon} name=${file.diff ? 'branch' : 'file'} style="color: var(--tx-3)" /><span class="mono g" title=${file.path}>${basename(file.path)}${dirty ? ' •' : ''}</span>
-          ${file.diff && html`<span class="pill">${file.diff.status}</span>`}
+          ${file.diff && html`<span class="pill">${STATUS_LABEL[file.diff.status] || file.diff.status}</span>`}
           <span style="flex: 1"></span>
           ${file.text != null && !file.diff && html`<button class="btn btn-sm" disabled=${!dirty} onClick=${save}><${Icon} name="save" size=${14} />保存</button>`}
           <a class="btn btn-g btn-sm" href=${rawUrl(file.path, true)} download=${basename(file.path)} aria-label="下载"><${Icon} name="download" size=${14} /></a>
@@ -219,7 +220,7 @@ function EntryRow({ entry, on, status, onOpen, onChange }) {
     <button class=${cx('fm-row', on && 'on')} onClick=${onOpen} title=${entry.path}>
       <${Icon} name=${iconFor(entry)} size=${15} style=${entry.dir ? 'color: var(--ac-tx)' : 'color: var(--tx-3)'} />
       <span class="t">${entry.name}</span>
-      ${status && html`<span class=${cx('git-st', status)} title=${status}>${STATUS[status]}</span>`}
+      ${status && html`<span class=${cx('git-st', status)} title=${STATUS_LABEL[status] || status}>${STATUS[status]}</span>`}
       <span class="meta hide-sm">${entry.dir ? '' : size(entry.size)}</span>
       <span class="meta hide-sm" style="width: 84px; text-align: right">${entry.mtime ? ago(entry.mtime) : ''}</span>
     </button>

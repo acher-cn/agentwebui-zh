@@ -327,7 +327,7 @@ function ChatSettings() {
         <div><label for="di" class="t" style="font-size: 15px; font-weight: 600">默认指令</label><div class="sub">随每个新的模型对话发送。已有对话保留各自的指令，智能体有自己的指令。</div></div>
         <textarea id="di" class="inp" rows="4" style="height: auto; padding: 10px 12px; resize: vertical; line-height: 1.55" value=${draft} maxlength="4000"
           placeholder="用简体中文回答。除非我要求详细，否则回复简短些。" onInput=${(e) => setDraft(e.target.value)} onBlur=${() => setChatPrefs({ instructions: draft.trim() })}></textarea>
-        <span class="meta" style="align-self: flex-end">${draft.length.toLocaleString()} / 4,000</span>
+        <span class="meta" style="align-self: flex-end">${draft.length.toLocaleString('zh-CN')} / 4,000</span>
       </div>
       <div class="srow"><div class="lab"><div class="t">温度</div><div class="sub">越低越稳定可预测。</div></div>
         <select class="sel" style="width: 200px" aria-label="温度" value=${prefs.temperature == null ? '' : String(prefs.temperature)} onChange=${(e) => setChatPrefs({ temperature: e.target.value === '' ? null : +e.target.value })}>

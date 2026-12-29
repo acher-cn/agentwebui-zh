@@ -37,16 +37,11 @@ TEXT_INLINE = 200 * 1024  # a text attachment up to this size goes into a model 
 LOGIN_TRIES, LOGIN_WINDOW = 8, 600
 # Shown to a model (with the system prompt) and to an agent (before its first prompt), so a reply can use the
 # page's picker, images and file cards. RICH_REPLIES=false in .env leaves it out.
-RICH_NOTE = """You are talking to a person through AgentWebUI, a chat page that renders Markdown. It also shows:
-- A picker. When a short choice from the person really helps, end your reply with a fenced block whose language is \
-`choices`, holding JSON: {"question": "…", "type": "single", "options": ["A", "B"]}. Types: single, multi (with \
-optional "min"/"max"), confirm, text, scale ("min", "max", "labels"), number ("min", "max", "unit"), date, select \
-(a long list), rank. Several at once: {"questions": [ … ]}. Their answer comes back as their next message.
-- Images: Markdown ![alt](url). {files}
-- Files to download: a fenced block whose language is `file` with a name, like ```file name="report.csv", holding \
-the file's text."""
-AGENT_FILES = "A path to a file in your working folder works as well, so after you create an image, chart or \
-document, show it with ![name](path) or offer it with [name](path)."
+RICH_NOTE = """你正在通过 AgentWebUI 与用户对话，这是一个能渲染 Markdown 的聊天页面。它还能显示：
+- 选择器。当让用户做个简短选择确实有帮助时，在回复末尾加一个语言为 `choices` 的代码块，里面放 JSON：{"question": "…", "type": "single", "options": ["A", "B"]}。类型：single、multi（可选 "min"/"max"）、confirm、text、scale（"min"、"max"、"labels"）、number（"min"、"max"、"unit"）、date、select（长列表）、rank。多个问题一起问：{"questions": [ … ]}。用户的回答会作为下一条消息发回来。
+- 图片：Markdown ![说明](url)。{files}
+- 可下载文件：一个语言为 `file` 并带文件名的代码块，比如 ```file name="report.csv"，里面放文件文本。"""
+AGENT_FILES = "工作文件夹里的文件路径也可以用，所以你生成图片、图表或文档后，用 ![名称](路径) 展示，或用 [名称](路径) 提供下载。"
 
 SETTINGS = web.AppKey("settings", Settings)
 STORE = web.AppKey("store", Store)
@@ -329,7 +324,7 @@ async def manifest(request: web.Request) -> web.Response:
         {"src": "/assets/brand/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
         {"src": "/brand/logo", "sizes": "any", "type": "image/svg+xml"}]
     return web.json_response({
-        "name": settings.brand_name, "short_name": settings.brand_name[:12], "start_url": "/", "display": "standalone",
+        "name": settings.brand_name, "short_name": settings.brand_name[:12], "lang": "zh-CN", "start_url": "/", "display": "standalone",
         "background_color": "#111114", "theme_color": "#111114", "icons": icons},
         content_type="application/manifest+json")
 
@@ -1112,8 +1107,8 @@ def _model_content(app: web.Application, message: dict[str, Any]) -> Any:
             parts.append({"type": "text", "text": f"<file name=\"{file['name']}\">\n"
                                                   f"{path.read_text(encoding='utf-8', errors='replace')}\n</file>"})
         else:
-            parts.append({"type": "text", "text": f"[Attached {file['name']} ({file['mime']}, {file['size']} bytes); "
-                                                  "this model can't read it.]"})
+            parts.append({"type": "text", "text": f"[已附加 {file['name']}（{file['mime']}，{file['size']} 字节）；"
+                                                  "这个模型读不了它。]"})
     if message["content"]:
         parts.append({"type": "text", "text": message["content"]})
     return parts
@@ -1149,7 +1144,7 @@ def _agent_blocks(app: web.Application, process: AgentProcess, session: Session,
         else:
             blocks.append({"type": "resource_link", "uri": uri, "name": file["name"], "mimeType": file["mime"],
                            "size": file["size"]})
-    blocks.append({"type": "text", "text": message["content"] or "(see the attached files)"})
+    blocks.append({"type": "text", "text": message["content"] or "（见附件）"})
     return blocks
 
 

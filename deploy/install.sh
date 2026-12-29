@@ -25,26 +25,26 @@ HOME_DIR=/home/$APP_USER
 WORK=$HOME_DIR/work
 
 say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
-[ "$(id -u)" = 0 ] || { echo "Run as root (sudo)." >&2; exit 1; }
-command -v apt-get >/dev/null || { echo "This installer needs apt (Ubuntu or Debian). See README for Docker." >&2; exit 1; }
+[ "$(id -u)" = 0 ] || { echo "请用 root 运行（sudo）。" >&2; exit 1; }
+command -v apt-get >/dev/null || { echo "这个安装脚本需要 apt（Ubuntu 或 Debian）。Docker 方式见 README。" >&2; exit 1; }
 export DEBIAN_FRONTEND=noninteractive
 
-say "Installing system packages"
+say "安装系统包"
 apt-get update -qq
 apt-get install -y -qq python3 python3-venv git curl ca-certificates sqlite3 >/dev/null
 if [ -n "$AGENTS" ] && ! command -v node >/dev/null; then
-  say "Installing Node.js 22 for the agents"
+  say "为智能体安装 Node.js 22"
   curl -fsSL https://deb.nodesource.com/setup_22.x | bash - >/dev/null
   apt-get install -y -qq nodejs >/dev/null
 fi
 
-say "Creating the $APP_USER user"
+say "创建 $APP_USER 用户"
 id "$APP_USER" >/dev/null 2>&1 || useradd --system --create-home --home-dir "$HOME_DIR" --shell /bin/bash "$APP_USER"
 mkdir -p "$DATA" "$WORK" "$CONF"
 chown "$APP_USER:$APP_USER" "$DATA" "$WORK"
 chmod 750 "$DATA"
 
-say "Getting the code into $PREFIX"
+say "把代码放到 $PREFIX"
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || true)
 if [ -n "$HERE" ] && [ -f "$HERE/../pyproject.toml" ]; then
   mkdir -p "$PREFIX"
@@ -60,21 +60,21 @@ python3 -m venv "$PREFIX/.venv"
 
 agent_lines=""
 if [[ ",$AGENTS," == *",claude,"* ]]; then
-  say "Installing Claude Code and its ACP adapter"
+  say "安装 Claude Code 和它的 ACP 适配器"
   npm install -g --silent @anthropic-ai/claude-code @agentclientprotocol/claude-agent-acp >/dev/null
   agent_lines+=$'AGENT_CLAUDE_COMMAND=claude-agent-acp\nAGENT_CLAUDE_NAME=Claude Code\n'
 fi
 if [[ ",$AGENTS," == *",codex,"* ]]; then
-  say "Installing Codex and its ACP adapter"
+  say "安装 Codex 和它的 ACP 适配器"
   npm install -g --silent @openai/codex @agentclientprotocol/codex-acp >/dev/null
   agent_lines+=$'AGENT_CODEX_COMMAND=codex-acp\nAGENT_CODEX_NAME=Codex\n'
 fi
 
 if [ ! -f "$CONF/.env" ]; then
-  say "Writing $CONF/.env"
+  say "写入 $CONF/.env"
   PASSWORD=$(head -c 18 /dev/urandom | base64 | tr -d '/+=' | head -c 20)
   {
-    echo "# AgentWebUI on this server. Edit, then: sudo systemctl restart agentwebui"
+    echo "# 这台服务器上的 AgentWebUI。改完运行：sudo systemctl restart agentwebui"
     echo "HOST=127.0.0.1"
     echo "PORT=$PORT"
     echo "PASSWORD=$PASSWORD"
@@ -83,10 +83,10 @@ if [ ! -f "$CONF/.env" ]; then
     echo "FILES_ROOTS=$WORK"
     echo "TRUST_PROXY=$([ -n "$DOMAIN" ] && echo true || echo false)"
     echo "# NOTIFY_WEBHOOK=https://hooks.slack.com/services/…"
-    echo "# BRAND_NAME=Your name"
+    echo "# BRAND_NAME=你的名字"
     echo "# BRAND_LOGO=/etc/agentwebui/logo.svg"
     echo
-    echo "# Models: any OpenAI-compatible API (see $PREFIX/.env.example)"
+    echo "# 模型：任何 OpenAI 兼容接口（见 $PREFIX/.env.example）"
     echo "# PROVIDER_OPENROUTER_URL=https://openrouter.ai/api/v1"
     echo "# PROVIDER_OPENROUTER_KEY=sk-or-…"
     echo
@@ -97,12 +97,12 @@ fi
 chown root:"$APP_USER" "$CONF/.env"
 chmod 640 "$CONF/.env"
 
-say "Installing the service"
+say "安装服务"
 install -m 644 "$PREFIX/deploy/agentwebui.service" /etc/systemd/system/agentwebui.service
 sed -i "s#^User=.*#User=$APP_USER#; s#^Group=.*#Group=$APP_USER#; s#/home/agentwebui#$HOME_DIR#g; s#/opt/agentwebui#$PREFIX#g" \
   /etc/systemd/system/agentwebui.service
 cat > /etc/cron.d/agentwebui <<CRON
-# Daily copy of the chats database at 03:17, the last 14 kept.
+# 每天 03:17 备份一份对话数据库，保留最近 14 份。
 17 3 * * * $APP_USER cd $DATA && [ -f chats.db ] && AWL_ENV_FILE=$CONF/.env $PREFIX/.venv/bin/agentwebui backup >/dev/null && ls -1t $DATA/backups/*.db | tail -n +15 | xargs -r rm --
 CRON
 if [ -d /run/systemd/system ]; then
@@ -110,12 +110,12 @@ if [ -d /run/systemd/system ]; then
   systemctl enable --now agentwebui >/dev/null 2>&1
   systemctl restart agentwebui
 else
-  echo "No systemd here (a container?). Start it with:"
+  echo "这里没有 systemd（是容器吗？）。这样启动："
   echo "  sudo -u $APP_USER AWL_ENV_FILE=$CONF/.env $PREFIX/.venv/bin/agentwebui"
 fi
 
 if [ -n "$DOMAIN" ]; then
-  say "Installing Caddy for https://$DOMAIN"
+  say "为 https://$DOMAIN 安装 Caddy"
   if ! command -v caddy >/dev/null; then
     apt-get install -y -qq debian-keyring debian-archive-keyring apt-transport-https gnupg >/dev/null
     curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/gpg.key | gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
@@ -126,15 +126,15 @@ if [ -n "$DOMAIN" ]; then
   [ -d /run/systemd/system ] && systemctl reload caddy || true
 fi
 
-say "Checking it answers"
+say "检查服务是否响应"
 for _ in $(seq 1 20); do curl -fsS "http://127.0.0.1:$PORT/api/health" >/dev/null 2>&1 && break; sleep 1; done
-curl -fsS "http://127.0.0.1:$PORT/api/health" >/dev/null 2>&1 && echo "Healthy." || echo "Not answering yet: journalctl -u agentwebui"
+curl -fsS "http://127.0.0.1:$PORT/api/health" >/dev/null 2>&1 && echo "健康。" || echo "还没响应：journalctl -u agentwebui"
 
-say "Done"
-echo "Open:      ${DOMAIN:+https://$DOMAIN}${DOMAIN:-http://127.0.0.1:$PORT (ssh -L $PORT:127.0.0.1:$PORT this-server)}"
-[ -n "${NEW_PASSWORD:-}" ] && echo "Password:  $NEW_PASSWORD   (PASSWORD in $CONF/.env)"
-echo "Settings:  $CONF/.env, then: sudo systemctl restart agentwebui"
-echo "Files:     agents work in $WORK; clone repositories there from the Files page"
-[[ ",$AGENTS," == *",claude,"* ]] && echo "Claude:    sign in once: sudo -iu $APP_USER claude   (then /login)"
-[[ ",$AGENTS," == *",codex,"* ]] && echo "Codex:     sign in once: sudo -iu $APP_USER codex login --device-auth"
-echo "Git:       give $APP_USER a deploy key (sudo -iu $APP_USER ssh-keygen -t ed25519) to push and pull"
+say "完成"
+echo "打开：     ${DOMAIN:+https://$DOMAIN}${DOMAIN:-http://127.0.0.1:$PORT (ssh -L $PORT:127.0.0.1:$PORT 这台服务器)}"
+[ -n "${NEW_PASSWORD:-}" ] && echo "密码：     $NEW_PASSWORD   (PASSWORD in $CONF/.env)"
+echo "配置：     $CONF/.env，改完运行 sudo systemctl restart agentwebui"
+echo "文件：     智能体在 $WORK 里工作；从文件页把仓库克隆到那里"
+[[ ",$AGENTS," == *",claude,"* ]] && echo "Claude：   登录一次：sudo -iu $APP_USER claude（然后 /login）"
+[[ ",$AGENTS," == *",codex,"* ]] && echo "Codex：    登录一次：sudo -iu $APP_USER codex login --device-auth"
+echo "Git：      给 $APP_USER 一个部署密钥（sudo -iu $APP_USER ssh-keygen -t ed25519）才能推送和拉取"

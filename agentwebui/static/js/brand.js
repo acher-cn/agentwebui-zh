@@ -6,6 +6,9 @@ import { html, store, useStore } from './lib.js';
 import { mix, customVars } from './prefs.js';
 
 const OWN = document.documentElement.hasAttribute('data-own-logo');
+// The server fingerprints the icon link when BRAND_LOGO is set; reuse that address
+// everywhere so a changed logo is fetched fresh, home-screen icon included.
+const OWN_URL = OWN ? document.querySelector('link[rel="apple-touch-icon"]')?.getAttribute('href') || '/brand/logo' : null;
 const INKS = new Set(['violet', 'blue', 'teal']);
 const asset = (file) => new URL(`../brand/${file}`, import.meta.url).href;
 
@@ -30,7 +33,7 @@ function draw(tile, small) {
 
 // small: the favicon version, drawn for 20 px and under.
 export function logoUrl(p, small = false) {
-  if (OWN) return '/brand/logo';
+  if (OWN) return OWN_URL;
   const i = ink(p);
   if (i === 'hc') return asset('glyph-light.svg');
   return INKS.has(i) ? asset(`${small ? 'favicon' : 'mark'}-${i}.svg`) : draw(i, small);

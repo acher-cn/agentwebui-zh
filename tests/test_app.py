@@ -447,11 +447,19 @@ async def test_the_installable_app_has_the_logo_in_every_size_it_needs(settings_
 
 async def test_a_brand_logo_replaces_the_logo_of_every_theme(settings_for, client_for, tmp_path):
     logo = tmp_path / "hostel.png"
-    logo.write_bytes(b"\x89PNG\r\n\x1a\n")
+    # A real 940x940 PNG header: the manifest declares the logo at its true size,
+    # for the ordinary and the maskable slot alike, under a fingerprinted address.
+    logo.write_bytes(b"\x89PNG\r\n\x1a\n" + (13).to_bytes(4, "big") + b"IHDR"
+                     + (940).to_bytes(4, "big") + (940).to_bytes(4, "big") + b"\x08\x06\x00\x00\x00")
     client = await client_for(settings_for(brand_logo=str(logo)))
-    assert '<html lang="zh-CN" class="app" data-own-logo>' in await (await client.get("/")).text()
-    assert (await (await client.get("/manifest.webmanifest")).json())["icons"] == [{"src": "/brand/logo", "sizes": "any", "type": "image/png"}]
-    assert await (await client.get("/brand/logo")).read() == b"\x89PNG\r\n\x1a\n"
+    page = await (await client.get("/")).text()
+    assert '<html lang="zh-CN" class="app" data-own-logo>' in page
+    icons = (await (await client.get("/manifest.webmanifest")).json())["icons"]
+    assert [(i["sizes"], i.get("purpose", "any"), i["type"]) for i in icons] == [
+        ("940x940", "any", "image/png"), ("940x940", "maskable", "image/png")]
+    assert icons[0]["src"].startswith("/brand/logo?v=") and f'href="{icons[0]["src"]}"' in page  # apple-touch-icon too
+    logo_reply = await client.get(icons[0]["src"])
+    assert logo_reply.status == 200 and logo_reply.headers["Cache-Control"] == "no-cache"
 
 
 async def test_a_brand_logo_can_be_a_url_or_a_site_path(settings_for, client_for):

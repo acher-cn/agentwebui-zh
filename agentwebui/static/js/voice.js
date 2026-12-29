@@ -31,14 +31,18 @@ export function useDictation(onText) {
       if (done) onText(done.trim());
       setInterim(pending);
     };
+    // Reset on error, not just on end: a blocked microphone may never fire onend,
+    // which left the button stuck in its listening state with no way back.
+    const reset = () => { if (rec.current === r) rec.current = null; setListening(false); setInterim(''); };
     r.onerror = (e) => {
+      reset();
       if (e.error === 'not-allowed' || e.error === 'service-not-allowed') toast('麦克风已被阻止。请在浏览器地址栏允许使用后重试。');
       else if (e.error !== 'no-speech' && e.error !== 'aborted') toast(`听写已停止：${e.error}。`);
     };
-    r.onend = () => { setListening(false); setInterim(''); rec.current = null; };
-    try { r.start(); rec.current = r; setListening(true); } catch { /* already started */ }
+    r.onend = reset;
+    try { r.start(); rec.current = r; setListening(true); } catch { reset(); }
   };
-  const stop = () => rec.current?.stop();
+  const stop = () => { const r = rec.current; rec.current = null; setListening(false); setInterim(''); r?.stop(); };
   useEffect(() => () => rec.current?.abort(), []);
   return { listening, interim, start, stop, toggle: () => (listening ? stop() : start()) };
 }

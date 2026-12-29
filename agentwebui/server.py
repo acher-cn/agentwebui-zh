@@ -50,6 +50,7 @@ HTTP = web.AppKey("http", aiohttp.ClientSession)
 LOGINS = web.AppKey("logins", dict)
 ASSETS = web.AppKey("assets", str)
 EMBEDS = web.AppKey("embeds", dict)  # nonce → expiry of every /embed link already used
+LOGO_SIZE = web.AppKey("logo_size", dict)  # {"size": (width, height) | None} once BRAND_LOGO has been read
 
 
 def create_app(settings: Settings) -> web.Application:
@@ -60,6 +61,7 @@ def create_app(settings: Settings) -> web.Application:
     app[TURNS] = {}
     app[LOGINS] = {}
     app[EMBEDS] = {}
+    app[LOGO_SIZE] = {}
     app[TOKEN] = session_token(settings) if settings.password else ""
     app[ASSETS] = _assets_version()
     app.cleanup_ctx.append(_lifetime)
@@ -277,6 +279,9 @@ async def index(request: web.Request) -> web.Response:
     page = page.replace('<html lang="en" class="app">', '<html lang="zh-CN" class="app">')
     if settings.brand_logo:
         page = page.replace('<html lang="zh-CN" class="app">', '<html lang="zh-CN" class="app" data-own-logo>')
+        # Icon URLs carry a fingerprint of the configured logo, so changing BRAND_LOGO
+        # changes the address and phones fetch the new home-screen icon instead of the old.
+        page = page.replace('href="/brand/logo"', f'href="{_logo_url(settings)}"')
     page = page.replace('"/assets/', f'"/assets/{request.app[ASSETS]}/')
     return web.Response(text=page, content_type="text/html", headers={"Cache-Control": "no-cache"})
 
@@ -285,14 +290,85 @@ def _html(text: str) -> str:
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
 
 
-async def manifest(request: web.Request) -> web.Response:
-    """Lets a phone or desktop install the VPS address as an app, under the brand's name and logo."""
+def _logo_url(settings: Settings) -> str:
+    """The logo's address; with BRAND_LOGO set it carries a fingerprint of the value,
+    so a changed logo is a new address and installed apps pick the new icon up."""
+    if not settings.brand_logo:
+        return "/brand/logo"
+    return "/brand/logo?v=" + hashlib.sha256(settings.brand_logo.encode()).hexdigest()[:12]
+
+
+def _image_size(data: bytes) -> tuple[int, int] | None:
+    """(width, height) from a PNG, JPEG, GIF or WebP header, or None. Just enough
+    to declare a custom logo's real size in the manifest; no image library."""
+    try:
+        if data[:8] == b"\x89PNG\r\n\x1a\n" and data[12:16] == b"IHDR":
+            return int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
+        if data[:6] in (b"GIF87a", b"GIF89a"):
+            return int.from_bytes(data[6:8], "little"), int.from_bytes(data[8:10], "little")
+        if data[:2] == b"\xff\xd8":  # JPEG: walk the segments to a start-of-frame
+            at = 2
+            while at + 9 < len(data):
+                if data[at] != 0xFF:
+                    return None
+                marker, length = data[at + 1], int.from_bytes(data[at + 2:at + 4], "big")
+                if marker in (0xC0, 0xC1, 0xC2):
+                    return int.from_bytes(data[at + 7:at + 9], "big"), int.from_bytes(data[at + 5:at + 7], "big")
+                at += 2 + length
+        if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+            if data[12:16] == b"VP8X":
+                return int.from_bytes(data[24:27], "little") + 1, int.from_bytes(data[27:30], "little") + 1
+            if data[12:16] == b"VP8L":
+                bits = int.from_bytes(data[21:25], "little")
+                return (bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1
+            if data[12:16] == b"VP8 ":
+                return int.from_bytes(data[26:28], "little") & 0x3FFF, int.from_bytes(data[28:30], "little") & 0x3FFF
+    except (IndexError, ValueError):
+        pass
+    return None
+
+
+async def _logo_size(request: web.Request) -> tuple[int, int] | None:
+    """BRAND_LOGO's real pixel size, read once and cached: from the file, or the
+    first bytes of the URL. None for an SVG (it scales) or when it cannot be read."""
+    if "size" in request.app[LOGO_SIZE]:
+        return request.app[LOGO_SIZE]["size"]
     settings = request.app[SETTINGS]
-    icons = [{"src": "/brand/logo", "sizes": "any", "type": _logo_type(settings)}] if settings.brand_logo else [
-        {"src": "/assets/brand/icon-192.png", "sizes": "192x192", "type": "image/png"},
-        {"src": "/assets/brand/icon-512.png", "sizes": "512x512", "type": "image/png"},
-        {"src": "/assets/brand/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
-        {"src": "/brand/logo", "sizes": "any", "type": "image/svg+xml"}]
+    data = b""
+    try:
+        if settings.brand_logo.startswith(("http://", "https://")):
+            # trust_env: a deployment behind a proxy still reads the logo's size.
+            async with aiohttp.ClientSession(trust_env=True) as http, \
+                    http.get(settings.brand_logo, timeout=aiohttp.ClientTimeout(total=5)) as reply:
+                data = await reply.content.read(256 * 1024)
+        else:
+            path = Path(os.path.expanduser(settings.brand_logo))
+            if not path.is_file() and settings.brand_logo.startswith("/"):
+                path = STATIC / settings.brand_logo.removeprefix("/assets/")
+            if path.is_file():
+                data = path.read_bytes()[:256 * 1024]
+    except (OSError, aiohttp.ClientError, asyncio.TimeoutError):
+        data = b""
+    request.app[LOGO_SIZE]["size"] = _image_size(data)
+    return request.app[LOGO_SIZE]["size"]
+
+
+async def manifest(request: web.Request) -> web.Response:
+    """Lets a phone or desktop install the VPS address as an app, under the brand's name and logo.
+    With BRAND_LOGO set every icon is that logo — declared at its real size, for both the
+    ordinary and the maskable slot — so the installed app follows the configured logo."""
+    settings = request.app[SETTINGS]
+    if settings.brand_logo:
+        size = await _logo_size(request)
+        sizes = f"{size[0]}x{size[1]}" if size else "any"
+        icon = {"src": _logo_url(settings), "sizes": sizes, "type": _logo_type(settings)}
+        icons = [icon, {**icon, "purpose": "maskable"}]
+    else:
+        icons = [
+            {"src": "/assets/brand/icon-192.png", "sizes": "192x192", "type": "image/png"},
+            {"src": "/assets/brand/icon-512.png", "sizes": "512x512", "type": "image/png"},
+            {"src": "/assets/brand/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+            {"src": "/brand/logo", "sizes": "any", "type": "image/svg+xml"}]
     return web.json_response({
         "name": settings.brand_name, "short_name": settings.brand_name[:12], "lang": "zh-CN", "start_url": "/", "display": "standalone",
         "background_color": "#111114", "theme_color": "#111114", "icons": icons},
@@ -307,16 +383,17 @@ async def brand_logo(request: web.Request) -> web.StreamResponse:
     """BRAND_LOGO 的统一出口：登录页、侧栏、favicon、PWA 图标和首屏骨架都指向
     这里。值可以是图片 URL、站内路径（如 /assets/brand/mark-teal.svg）或服务器
     上的文件路径；没配或文件不存在就用内置标志。绝对路径先看磁盘上有没有这个
-    文件，有就发文件，没有才当站内路径跳转。"""
+    文件，有就发文件，没有才当站内路径跳转。不缓存：换 logo 后立刻生效。"""
     settings = request.app[SETTINGS]
+    headers = {"Cache-Control": "no-cache"}
     if settings.brand_logo.startswith(("http://", "https://")):
-        raise web.HTTPFound(settings.brand_logo)
+        raise web.HTTPFound(settings.brand_logo, headers=headers)
     path = Path(os.path.expanduser(settings.brand_logo)) if settings.brand_logo else STATIC / "logo.svg"
     if not path.is_file():
         if settings.brand_logo.startswith("/") and not settings.brand_logo.startswith("//"):
-            raise web.HTTPFound(settings.brand_logo)
+            raise web.HTTPFound(settings.brand_logo, headers=headers)
         path = STATIC / "logo.svg"
-    return web.FileResponse(path, headers={"Cache-Control": "max-age=3600"})
+    return web.FileResponse(path, headers=headers)
 
 
 async def health(request: web.Request) -> web.Response:
@@ -377,7 +454,7 @@ async def config(request: web.Request) -> web.Response:
         "system_prompt": bool(settings.system_prompt),
         "rich_replies": settings.rich_replies,
         "upload_mb": settings.upload_mb,
-        "brand": {"name": settings.brand_name, "logo": "/brand/logo", "greeting": settings.brand_greeting,
+        "brand": {"name": settings.brand_name, "logo": _logo_url(settings), "greeting": settings.brand_greeting,
                   "accent": settings.brand_accent, "theme": settings.brand_theme},
         "version": __version__,
     })

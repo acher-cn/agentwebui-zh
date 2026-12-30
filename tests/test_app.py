@@ -380,11 +380,12 @@ async def test_a_project_gives_its_chats_a_folder_and_instructions(settings_for,
 
 
 async def test_the_rich_reply_note_is_sent_to_the_model(settings_for, client_for, fake_openai):
-    client = await client_for(settings_for(fake_openai=fake_openai, rich_replies=True))
+    client = await client_for(settings_for(fake_openai=fake_openai, rich_replies=True, brand_name="AI 对话"))
     chat = await (await client.post("/api/chats", json={"target": "model:local/small"})).json()
     await events(await client.post(f"/api/chats/{chat['id']}/messages", json={"text": "Hi"}))
     system = fake_openai.seen[-1]["messages"][0]
     assert system["role"] == "system" and "```choices" not in system["content"] and "`choices`" in system["content"]
+    assert "通过 AI 对话 与用户对话" in system["content"] and "AgentWebUI" not in system["content"]
 
 
 # --- workspace files ---

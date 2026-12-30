@@ -36,7 +36,7 @@ TEXT_INLINE = 200 * 1024  # a text attachment up to this size goes into a model 
 LOGIN_TRIES, LOGIN_WINDOW = 8, 600
 # Shown to a model with the system prompt, so a reply can use the page's picker, images and file cards.
 # RICH_REPLIES=false in .env leaves it out.
-RICH_NOTE = """你正在通过 AgentWebUI 与用户对话，这是一个能渲染 Markdown 的聊天页面。它还能显示：
+RICH_NOTE = """你正在通过 {brand} 与用户对话，这是一个能渲染 Markdown 的聊天页面。它还能显示：
 - 选择器。当让用户做个简短选择确实有帮助时，在回复末尾加一个语言为 `choices` 的代码块，里面放 JSON：{"question": "…", "type": "single", "options": ["A", "B"]}。类型：single、multi（可选 "min"/"max"）、confirm、text、scale（"min"、"max"、"labels"）、number（"min"、"max"、"unit"）、date、select（长列表）、rank。多个问题一起问：{"questions": [ … ]}。用户的回答会作为下一条消息发回来。
 - 图片：Markdown ![说明](url)。
 - 可下载文件：一个语言为 `file` 并带文件名的代码块，比如 ```file name="report.csv"，里面放文件文本。"""
@@ -925,7 +925,7 @@ def _instructions(app: web.Application, chat: dict[str, Any]) -> str:
     if chat["config"].get("instructions"):
         parts.append(chat["config"]["instructions"])
     if settings.rich_replies:
-        parts.append(RICH_NOTE)
+        parts.append(RICH_NOTE.replace("{brand}", settings.brand_name))
     return "\n\n".join(parts)
 
 
